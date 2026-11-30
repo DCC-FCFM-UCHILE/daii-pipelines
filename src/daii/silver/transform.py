@@ -15,7 +15,7 @@ from pathlib import Path
 import polars as pl
 
 from daii.bronze.items import TIPOS
-from daii.config import BRONZE, SILVER, academicos
+from daii.config import BRONZE, SILVER, academicos, fuentes_configuradas
 from daii.log import logger
 from daii.quality.checks import last_good
 from daii.silver import dedup
@@ -89,6 +89,7 @@ def prio_expr() -> pl.Expr:
 def load_bronze(selected: list[Path] | None = None) -> dict[str, list[dict]]:
     """Ítems del último run bueno de cada spider, agrupados por tipo."""
     by_tipo: dict[str, list[dict]] = defaultdict(list)
+    fuentes = fuentes_configuradas()
     if selected is None:
         selected = [run for d in sorted(BRONZE.glob("*")) if (run := last_good(d.name))]
     for run in selected:
@@ -97,6 +98,9 @@ def load_bronze(selected: list[Path] | None = None) -> dict[str, list[dict]]:
                 try:
                     it = json.loads(line)
                 except json.JSONDecodeError:  # última línea a medio escribir (proceso matado)
+                    continue
+                persona = it.get("persona")
+                if persona in fuentes and run.parent.name not in fuentes[persona]:
                     continue
                 it["item_id"] = f"{run.parent.name}/{run.name}#{n}"
                 if "ids" in it:

@@ -4,7 +4,7 @@ import pytest
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
-from daii import log, versions
+from daii import config, log, versions
 from daii.explorar import datos
 from daii.gold import load
 from daii.quality import checks
@@ -15,6 +15,7 @@ def data(tmp_path, monkeypatch):
     """data/ temporal con dos versiones publicadas desde runs bronze reales (formato de items.jsonl)."""
     bronze, gold = tmp_path / "bronze", tmp_path / "gold" / "daii.sqlite"
     for module, field, value in (
+        (config, "FUENTES", tmp_path / "fuentes"),
         (versions, "DATA", tmp_path),
         (versions, "VERSIONS", tmp_path / "versions"),
         (versions, "BRONZE", bronze),
@@ -169,3 +170,34 @@ def test_modelo_con_gold_mas_viejo_que_el_codigo(data):
     for modo in ("DAII", "Pipeline"):
         at = AppTest.from_function(_pagina, args=("modelo", modo), default_timeout=30).run()
         assert not at.exception, modo
+
+
+def test_editar_fuentes_desde_pipeline(tmp_path, monkeypatch):
+    from daii.explorar import fuentes
+    from daii.flows import pipeline
+    from daii.silver.transform import load_bronze
+
+    monkeypatch.setattr(config, "FUENTES", tmp_path / "fuentes")
+    personas = [{"slug": "ana", "nombre": "Ana", "perfiles": {"orcid": "id"}}]
+    for modulo in (config, fuentes, pipeline):
+        monkeypatch.setattr(modulo, "academicos", lambda: personas)
+    app = AppTest.from_function(_pagina, args=("fuentes", "Pipeline"), default_timeout=30).run()
+    assert not app.exception
+    assert app.multiselect[0].value == ["openalex", "orcid"]
+    app.multiselect[0].set_value(["openalex"])
+    app.button[0].click().run()
+    assert not app.exception
+    assert app.success
+    assert (config.FUENTES / "ana.yaml").read_text() == "fuentes:\n- openalex\n"
+    assert pipeline.spiders_activos(["openalex", "orcid"]) == ["openalex"]
+
+    run = tmp_path / "orcid" / "anterior"
+    run.mkdir(parents=True)
+    (run / "items.jsonl").write_text('{"persona":"ana","tipo":"area"}\n')
+    assert not load_bronze([run])
+
+    app.multiselect[0].set_value([])
+    app.button[0].click().run()
+    assert app.success
+    assert config.fuentes_configuradas() == {"ana": set()}
+    assert not pipeline.spiders_activos(["openalex", "orcid"])

@@ -1,10 +1,42 @@
+import asyncio
+
 import pytest
+from scrapy import Request
+from scrapy.core.spidermw import SpiderMiddlewareManager
 from scrapy.exceptions import DropItem
 from scrapy.settings import Settings
 from scrapy.utils.test import get_crawler
 
 from daii.bronze.pipelines import ValidatePipeline
 from daii.bronze.spiders.base import AcademicSpider
+
+
+def test_spider_solo_solicita_semillas_de_fuentes_activas(tmp_path, monkeypatch):
+    from daii import config
+
+    monkeypatch.setattr(config, "FUENTES", tmp_path)
+    (tmp_path / "ana.yaml").write_text("fuentes: [openalex]\n")
+    (tmp_path / "beto.yaml").write_text("fuentes: [orcid]\n")
+    settings = Settings()
+    settings.setmodule("daii.bronze.settings")
+
+    class SpiderPrueba(AcademicSpider):
+        name = "orcid"
+
+        async def start(self):
+            for slug in ("ana", "beto"):
+                yield Request(f"https://example.org/{slug}", meta={"persona": slug})
+
+    crawler = get_crawler(SpiderPrueba, {"SPIDER_MIDDLEWARES": settings["SPIDER_MIDDLEWARES"]})
+    crawler.spider = crawler._create_spider()
+    middlewares = SpiderMiddlewareManager.from_crawler(crawler)
+
+    async def solicitar():
+        return [request.meta["persona"] async for request in await middlewares.process_start()]
+
+    assert asyncio.run(solicitar()) == ["beto"]
+    assert crawler.stats.get_value("daii/personas_omitidas") == ["ana"]
+    assert crawler.stats.get_value("daii/personas_solicitadas") == 1
 
 
 def test_save_pages_corre_despues_de_descomprimir_redirigir_y_reintentar():

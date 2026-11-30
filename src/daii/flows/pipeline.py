@@ -12,20 +12,22 @@ from prefect import flow, task
 from prefect.artifacts import create_markdown_artifact
 from prefect.runtime import flow_run
 from prefect.task_runners import ThreadPoolTaskRunner
-from scrapy.settings import Settings
-from scrapy.spiderloader import SpiderLoader
 
-from daii.config import BRONZE, ROOT
+from daii.bronze import all_spiders as all_spiders
+from daii.config import BRONZE, ROOT, academicos, fuentes_configuradas, fuentes_disponibles
 from daii.log import logger, setup
 from daii.quality import checks, notify
 from daii.quality.checks import last_good
-from daii.versions import prepare, publish
+from daii.versions import config_hashes, prepare, publish
 
 
-def all_spiders() -> list[str]:
-    s = Settings()
-    s.setmodule("daii.bronze.settings")
-    return sorted(SpiderLoader.from_settings(s).list())
+def spiders_activos(registrados: list[str]) -> list[str]:
+    configuradas = fuentes_configuradas()
+    activos = set()
+    for persona in academicos():
+        disponibles = fuentes_disponibles(persona, registrados)
+        activos.update(disponibles & configuradas.get(persona["slug"], disponibles))
+    return sorted(activos)
 
 
 CRAWL_TIMEOUT_S = 4200  # > CLOSESPIDER_TIMEOUT (3600) de bronze/settings.py
@@ -63,8 +65,8 @@ def crawl(spider: str, run_id: str) -> dict:
 
 
 @task
-def silver() -> str:
-    return prepare()
+def silver(config: dict[str, str]) -> str:
+    return prepare(config)
 
 
 @task
@@ -96,15 +98,18 @@ def _summary(results: list[dict]) -> str:
 
 @flow(name="daii-pipeline", task_runner=ThreadPoolTaskRunner(max_workers=4))
 def pipeline(spiders: list[str] | None = None) -> dict:
-    if unknown := set(spiders or []) - set(all_spiders()):
+    registrados = all_spiders()
+    if unknown := set(spiders or []) - set(registrados):
         raise ValueError(f"spiders inexistentes: {sorted(unknown)}")  # antes de crear carpetas fantasma en bronze
     run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ-%f") + "-" + uuid4().hex[:8]
     setup("flow", prefect=True, run_id=run_id, flow_run_id=flow_run.id)
     try:
-        futures = {s: crawl.submit(s, run_id) for s in spiders or all_spiders()}
+        config = config_hashes()
+        activos = set(spiders_activos(registrados))
+        futures = {s: crawl.submit(s, run_id) for s in spiders or registrados if s in activos}
         # un spider que revienta (nombre mal escrito, error de import) es un `fail`, no aborta silver/gold
         results = [_result(s, run_id, f) for s, f in futures.items()]
-        build_id = silver()
+        build_id = silver(config)
         counts = {"build_id": build_id, "gold": gold(build_id)}
     except Exception:
         notify.send("[daii] pipeline con error", traceback.format_exc())

@@ -67,3 +67,17 @@ def test_caida_total_no_repite_una_linea_por_persona(tmp_path, monkeypatch):
     checks.check("spi", _run(tmp_path, "20260101T000000Z", [(p, "publicacion") for p in "abc" for _ in range(10)], ok))
     res = checks.check("spi", _run(tmp_path, "20260102T000000Z", [("a", "publicacion")], ok))
     assert res["problems"] == ["publicacion: cayó de 30 a 1 vs run 20260101T000000Z"]
+
+
+def test_calidad_compara_solo_personas_con_la_fuente_activa(tmp_path, monkeypatch):
+    monkeypatch.setattr(checks, "BRONZE", tmp_path)
+    monkeypatch.setattr(checks, "academicos", lambda: [{"slug": p} for p in ("ana", "beto")])
+    stats = {"finish_reason": "finished", "expect": {"publicacion": 10}}
+    antes = [("ana", "publicacion")] * 6 + [("beto", "publicacion")] * 20
+    assert checks.check("spi", _run(tmp_path, "01", antes, stats))["status"] == "ok"
+    stats["daii/personas_omitidas"] = ["beto"]
+    stats["daii/personas_solicitadas"] = 1
+    assert checks.check("spi", _run(tmp_path, "02", antes[:6], stats))["status"] == "ok"
+    res = checks.check("spi", _run(tmp_path, "03", antes[:2], stats))
+    assert res["status"] == "fail"
+    assert res["problems"] == ["publicacion: 2 < mínimo esperado 5", "publicacion: cayó de 6 a 2 vs run 02"]

@@ -152,6 +152,17 @@ actualizar esta sección y, si la regla es nueva, su nombre en `catalogos.yaml`.
 
 ### Fuentes
 
+En el explorador, abre **Pipeline → Fuentes**, elige un académico y guarda sus fuentes activas.
+La selección se guarda en `config/fuentes/<slug>.yaml`, con una lista `fuentes` de nombres de spiders.
+Una lista vacía desactiva todas las fuentes de la persona. Si el archivo no existe, se usan todas las
+fuentes disponibles. Los perfiles e identificadores se definen en `config/academicos.yaml`.
+
+La siguiente corrida solo recolecta fuentes activas. Al volver a preparar Silver y publicar Gold,
+las fuentes desactivadas quedan fuera de la nueva publicación, incluso si hay corridas anteriores exitosas.
+Las corridas archivadas y las publicaciones históricas se conservan.
+Si reactivas una fuente y su último run exitoso omitió a esa persona, sus datos vuelven cuando una corrida
+exitosa la incluya y se publique el resultado.
+
 | Spider | Fuente | Para quién |
 |---|---|---|
 | `orcid` | API pública ORCID v3 | quien tenga `orcid` en config |
@@ -162,7 +173,7 @@ actualizar esta sección y, si la regla es nueva, su nombre en `catalogos.yaml`.
 | `cmm` | Fichas de investigadores del CMM | quien tenga `cmm` |
 | `cr2` | Fichas del CR2 (papers con línea CR2, indexación y acceso abierto) | quien tenga `cr2` |
 | `anid` | Portal del Investigador ANID (currículo, producción con DOI, proyectos con fuente y años; sin código ni rol) | quien tenga `anid` |
-| `sitio_<slug>` | Sitio personal y CV, un spider por persona | cada académico/a |
+| `sitio_<slug>` | Sitio personal y CV, un spider por persona | quien tenga un spider de sitio personal |
 
 Notas:
 
@@ -188,6 +199,8 @@ Notas:
 - **Quality** (`src/daii/quality/checks.py`), por run:
   - `fail`: crash, 0 ítems o bajo el mínimo `expect` del spider. Ese run no se usa: silver y gold mantienen el último run `ok`.
   - `warn`: caída >50% de algún tipo, en total o para una persona, respecto al run ok anterior, ítems inválidos, excepciones en parsers, páginas propias caídas o pestañas de Portafolio incompletas. Tampoco se publica. Los links externos caídos no alertan.
+  - Si se omiten personas por configuración de fuentes, los mínimos se ajustan a la proporción de personas
+    solicitadas y la comparación histórica excluye a quienes se omitieron.
 - **Email:** un solo correo por corrida con los spiders en `fail`/`warn` y el run que se publica de cada uno, más otro si el pipeline se cae.
   Se configura con las variables `SMTP_*` y `ALERT_*` de `.env`.
 - **Tabla `scraperun` en gold:** el dashboard puede mostrar la salud de cada fuente y la fecha de su último dato bueno.
