@@ -76,7 +76,7 @@ def test_fuentes_activas_por_defecto_es_el_nivel_mas_alto_que_la_persona_tiene()
 
 
 def test_fuentes_activas_sin_archivo_usa_el_defecto_y_el_archivo_lo_reemplaza(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "FUENTES", tmp_path)
+    monkeypatch.setattr(config, "FUENTES", tmp_path / "fuentes.yaml")
     personas = [
         {"slug": "ana", "perfiles": {"orcid": "x", "portafolio": "u"}},
         {"slug": "beto", "perfiles": {"orcid": "y", "portafolio": "u"}},
@@ -86,6 +86,9 @@ def test_fuentes_activas_sin_archivo_usa_el_defecto_y_el_archivo_lo_reemplaza(tm
     assert config.fuentes_activas(spiders) == {"ana": {"portafolio"}, "beto": {"portafolio"}}
     config.guardar_fuentes("beto", ["orcid"], spiders)  # el archivo gana al defecto
     assert config.fuentes_activas(spiders) == {"ana": {"portafolio"}, "beto": {"orcid"}}
+    assert config.fuentes_configuradas() == {"beto": {"orcid"}}  # solo las excepciones
+    config.guardar_fuentes("beto", ["portafolio"], spiders)  # guardar el defecto borra la excepción
+    assert config.fuentes_configuradas() == {}
 
 
 def test_config_fuentes_solo_usa_fuentes_disponibles():
@@ -177,7 +180,7 @@ META = {"scraperun", "datarelease", "catalogo", "fusion", "candidato_fusion"}
 
 def test_trazabilidad_de_bronze_a_gold(tmp_path, monkeypatch):
     """Toda fila de gold tiene evidencia que lleva a una línea de items.jsonl; los campos fusionados, a su ítem."""
-    monkeypatch.setattr(config, "FUENTES", tmp_path / "fuentes")
+    monkeypatch.setattr(config, "FUENTES", tmp_path / "fuentes.yaml")
     config.guardar_fuentes("aidan-hogan", ["orcid", "dblp"], ["orcid", "dblp", "sitio_aidan_hogan"])  # no es el defecto
     base = {"persona": "aidan-hogan", "url": "https://x", "scraped_at": "s", "observacion_id": "obs1"}
     pub = {"tipo": "publicacion", "titulo": "Knowledge graphs for the semantic web", "doi": "10.1/kg", "autores": []}

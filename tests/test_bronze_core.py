@@ -14,9 +14,8 @@ from daii.bronze.spiders.base import AcademicSpider
 def test_spider_solo_solicita_semillas_de_fuentes_activas(tmp_path, monkeypatch):
     from daii import config
 
-    monkeypatch.setattr(config, "FUENTES", tmp_path)
-    (tmp_path / "ana.yaml").write_text("fuentes: [openalex]\n")
-    (tmp_path / "beto.yaml").write_text("fuentes: [orcid]\n")
+    monkeypatch.setattr(config, "FUENTES", tmp_path / "fuentes.yaml")
+    config.FUENTES.write_text("ana: [openalex]\nbeto: [orcid]\n")
     settings = Settings()
     settings.setmodule("daii.bronze.settings")
 

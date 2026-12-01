@@ -12,7 +12,7 @@ def test_publica_la_corrida_fijada_y_preserva_historial(tmp_path, monkeypatch):
     bronze = tmp_path / "bronze"
     gold = tmp_path / "gold" / "daii.sqlite"
     for module, field, value in (
-        (config, "FUENTES", tmp_path / "fuentes"),
+        (config, "FUENTES", tmp_path / "fuentes.yaml"),
         (versions, "DATA", tmp_path),
         (versions, "VERSIONS", tmp_path / "versions"),
         (versions, "BRONZE", bronze),
@@ -76,13 +76,12 @@ def test_procedencia_sin_git(monkeypatch):
 
 def test_preparar_detecta_edicion_de_fuentes_durante_extraccion(tmp_path, monkeypatch):
     monkeypatch.setattr(versions, "ROOT", tmp_path)
-    fuentes = tmp_path / "config" / "fuentes"
-    fuentes.mkdir(parents=True)
-    seleccion = fuentes / "ana.yaml"
-    seleccion.write_text("fuentes: [orcid]\n")
+    (tmp_path / "config").mkdir()
+    seleccion = tmp_path / "config" / "fuentes_personalizadas.yaml"
+    seleccion.write_text("ana: [orcid]\n")
     antes = versions.config_hashes()
-    assert antes.keys() == {"fuentes/ana.yaml"}
-    seleccion.write_text("fuentes: []\n")
+    assert antes.keys() == {"fuentes_personalizadas.yaml"}
+    seleccion.write_text("ana: []\n")
     with pytest.raises(ValueError, match="configuración cambió durante la extracción"):
         versions.prepare(antes)
 

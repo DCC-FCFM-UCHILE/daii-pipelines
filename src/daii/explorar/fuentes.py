@@ -31,7 +31,7 @@ def pagina() -> None:
     try:
         activas = fuentes_activas(spiders)[slug]
     except (OSError, ValueError, yaml.YAMLError) as error:
-        st.error(f"Revisa los archivos en `config/fuentes/`: {error}")
+        st.error(f"Revisa `config/fuentes_personalizadas.yaml`: {error}")
         return
     nombres = catalogos()["itembronze.spider"]
 

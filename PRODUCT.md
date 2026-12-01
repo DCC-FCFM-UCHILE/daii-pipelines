@@ -25,7 +25,7 @@ bronze (lo que dijo cada fuente), silver (normalizado) y gold (la SQLite publica
 - Español, vocabulario del modelo de datos (`docs/modelo_datos.md`): académico, publicación, tesis, dictación, run.
 - Herramienta institucional sobria: la identidad FCFM se nota en detalles precisos, no en decoración.
 - Honesta con el dato: mostrar de qué fuente y versión viene cada cifra; los vacíos se ven, no se esconden.
-- La app nunca modifica `data/`. El editor de fuentes guarda en `config/fuentes/<slug>.yaml`.
+- La app nunca modifica `data/`. El editor de fuentes guarda en `config/fuentes_personalizadas.yaml`.
 
 ## Restricciones
 

@@ -62,7 +62,7 @@ config/academicos.yaml  ──semillas──▶  src/daii/bronze/      Scrapy (+
   próxima publicación. Al agregar un código a un vocabulario cerrado hay que agregarle nombre: `tests/test_catalogos.py`
   falla si falta (no cubre las métricas de OpenAlex, cuyos nombres pone la API). En el explorador, los códigos se muestran con `datos.nombre()` (SQL) o `datos.catalogo()`.
 - Las capas solo dependen hacia atrás (gold lee silver, silver lee bronze). Nunca al revés.
-- `explorar/` lee las tres capas y permite editar `config/fuentes/<slug>.yaml` desde el modo Pipeline.
+- `explorar/` lee las tres capas y permite editar `config/fuentes_personalizadas.yaml` desde el modo Pipeline.
   Nunca escribe en `data/` y nada del pipeline lo importa. Su
   diseño (identidad FCFM, estados, gráficos) está en `DESIGN.md` y el producto en `PRODUCT.md`.
 
@@ -74,7 +74,8 @@ Una sola, para todos, en `NIVELES` de `src/daii/config.py` (no hay orden por per
 3. si no tiene ninguna de las anteriores, el resto (`orcid`, `ucurriculum`, `dblp`, `openalex`, `anid`).
 
 La misma regla decide qué fuentes están **activas por defecto**: solo el nivel más prioritario que la persona tenga.
-`config/fuentes/<slug>.yaml` la reemplaza para esa persona. Un spider nuevo se agrega a `NIVELES`; si no está,
+`config/fuentes_personalizadas.yaml` (`<slug>: [spiders]`, solo excepciones; no copiar ahí el valor por defecto) la
+reemplaza para esa persona. Un spider nuevo se agrega a `NIVELES`; si no está,
 queda al final y solo se activa por defecto cuando es lo único que la persona tiene.
 
 ## Cómo escribir un spider
@@ -83,7 +84,7 @@ Hay dos clases:
 
 1. **Plataforma** (`spiders/orcid.py`, `openalex.py`, `dblp.py`, `ucurriculum.py`): un spider para *todos*
    los académicos que tengan ese perfil en `config/academicos.yaml` y la fuente activa (por defecto según la
-   prioridad de arriba, o lo que diga `config/fuentes/<slug>.yaml`). Usar la API oficial cuando exista.
+   prioridad de arriba, o su excepción en `config/fuentes_personalizadas.yaml`). Usar la API oficial cuando exista.
 2. **Sitio personal** (`spiders/sites/<slug>.py`): uno por académico/a. Cubre su sitio, sus subpáginas
    y su CV.
 

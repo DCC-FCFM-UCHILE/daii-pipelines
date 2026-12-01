@@ -15,7 +15,7 @@ def data(tmp_path, monkeypatch):
     """data/ temporal con dos versiones publicadas desde runs bronze reales (formato de items.jsonl)."""
     bronze, gold = tmp_path / "bronze", tmp_path / "gold" / "daii.sqlite"
     for module, field, value in (
-        (config, "FUENTES", tmp_path / "fuentes"),
+        (config, "FUENTES", tmp_path / "fuentes.yaml"),
         (versions, "DATA", tmp_path),
         (versions, "VERSIONS", tmp_path / "versions"),
         (versions, "BRONZE", bronze),
@@ -178,7 +178,7 @@ def test_editar_fuentes_desde_pipeline(tmp_path, monkeypatch):
     from daii.flows import pipeline
     from daii.silver.transform import load_bronze
 
-    monkeypatch.setattr(config, "FUENTES", tmp_path / "fuentes")
+    monkeypatch.setattr(config, "FUENTES", tmp_path / "fuentes.yaml")
     personas = [{"slug": "ana", "nombre": "Ana", "perfiles": {"orcid": "id"}}]
     for modulo in (config, fuentes, pipeline):
         monkeypatch.setattr(modulo, "academicos", lambda: personas)
@@ -189,7 +189,7 @@ def test_editar_fuentes_desde_pipeline(tmp_path, monkeypatch):
     app.button[0].click().run()
     assert not app.exception
     assert app.success
-    assert (config.FUENTES / "ana.yaml").read_text() == "fuentes:\n- openalex\n"
+    assert config.FUENTES.read_text().endswith("ana:\n- openalex\n")
     assert pipeline.spiders_activos(["openalex", "orcid"]) == ["openalex"]
 
     run = tmp_path / "orcid" / "anterior"

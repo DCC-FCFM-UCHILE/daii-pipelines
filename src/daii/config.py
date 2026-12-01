@@ -12,7 +12,11 @@ ROOT = Path(__file__).resolve().parents[2]
 DATA = Path(os.environ.get("DAII_DATA", ROOT / "data"))
 BRONZE, SILVER, GOLD = DATA / "bronze", DATA / "silver", DATA / "gold"
 GOLD_DB = GOLD / "daii.sqlite"
-FUENTES = ROOT / "config" / "fuentes"
+FUENTES = ROOT / "config" / "fuentes_personalizadas.yaml"
+ENCABEZADO_FUENTES = (
+    "# Excepciones a las fuentes activas por defecto (ver NIVELES en src/daii/config.py).\n"
+    "# <slug>: [spiders activos]. Lista vacía = ninguna. Sin entrada = el valor por defecto.\n"
+)
 
 # Niveles de fuente, del más al menos prioritario. Una sola regla para conciliar (gana el nivel más alto) y para
 # decidir qué fuentes están activas por defecto (solo el nivel más alto que la persona tenga). `sitio` es cualquier
@@ -73,39 +77,48 @@ def prioridad_fuente(spider: str) -> int:
 
 
 def fuentes_por_defecto(persona: dict, spiders: Collection[str]) -> set[str]:
-    """Sin archivo en config/fuentes: solo las fuentes del nivel más prioritario que la persona tenga."""
+    """Sin excepción: solo las fuentes del nivel más prioritario que la persona tenga."""
     disponibles = fuentes_disponibles(persona, spiders)
     mejor = min(map(nivel_fuente, disponibles), default=0)
     return {s for s in disponibles if nivel_fuente(s) == mejor}
 
 
 def fuentes_activas(spiders: Collection[str]) -> dict[str, set[str]]:
-    """Fuentes activas de cada persona: su archivo en config/fuentes si existe, si no el valor por defecto."""
+    """Fuentes activas de cada persona: su excepción (config/fuentes_personalizadas.yaml) o el valor por defecto."""
     return {a["slug"]: fuentes_por_defecto(a, spiders) for a in academicos()} | fuentes_configuradas()
 
 
 def fuentes_configuradas() -> dict[str, set[str]]:
-    """Lee los archivos de config/fuentes (solo las personas que tienen uno)."""
-    seleccion = {}
-    for archivo in sorted(FUENTES.glob("*.yaml")):
-        config = yaml.safe_load(archivo.read_text(encoding="utf-8"))
-        fuentes = config.get("fuentes") if isinstance(config, dict) else None
-        if not isinstance(fuentes, list) or any(not isinstance(f, str) or not f for f in fuentes):
-            raise ValueError(f"{archivo.name} debe contener una lista «fuentes».")
-        seleccion[archivo.stem] = set(fuentes)
-    return seleccion
+    """Excepciones de config/fuentes_personalizadas.yaml: solo las personas que se apartan del valor por defecto."""
+    config = yaml.safe_load(FUENTES.read_text(encoding="utf-8")) if FUENTES.exists() else None
+    if config is None:
+        return {}
+    if not isinstance(config, dict) or any(
+        not isinstance(slug, str) or not isinstance(f, list) or any(not isinstance(x, str) or not x for x in f)
+        for slug, f in config.items()
+    ):
+        raise ValueError(f"{FUENTES.name} debe ser un mapa «slug: [fuentes]».")
+    return {slug: set(f) for slug, f in config.items()}
 
 
 def guardar_fuentes(slug: str, fuentes: list[str], spiders: Collection[str]) -> None:
+    """Guarda la selección de la persona; si coincide con el valor por defecto, borra su excepción."""
     persona = next((a for a in academicos() if a["slug"] == slug), None)
     if persona is None or not set(fuentes) <= fuentes_disponibles(persona, spiders):
         raise ValueError("El académico o las fuentes ya no están disponibles. Vuelve a seleccionar.")
-    FUENTES.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=FUENTES, delete_on_close=False) as temporal:
+    excepciones = {s: sorted(f) for s, f in fuentes_configuradas().items()}
+    if set(fuentes) == fuentes_por_defecto(persona, spiders):
+        excepciones.pop(slug, None)
+    else:
+        excepciones[slug] = sorted(set(fuentes))
+    FUENTES.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=FUENTES.parent, delete_on_close=False) as temporal:
         pendiente = Path(temporal.name)
         try:
-            yaml.safe_dump({"fuentes": sorted(set(fuentes))}, temporal)
+            temporal.write(
+                ENCABEZADO_FUENTES + (yaml.safe_dump(dict(sorted(excepciones.items()))) if excepciones else "")
+            )
             temporal.close()
-            pendiente.replace(FUENTES / f"{slug}.yaml")
+            pendiente.replace(FUENTES)
         finally:
             pendiente.unlink(missing_ok=True)

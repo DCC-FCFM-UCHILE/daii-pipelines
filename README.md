@@ -166,10 +166,11 @@ más su sitio personal), solo está activo el nivel más prioritario que tenga: 
 solo esas; si no, el portafolio; si no tiene ninguna de las dos, el resto. Las demás quedan desactivadas.
 
 **Excepciones.** En el explorador, abre **Pipeline → Fuentes**, elige un académico y guarda sus fuentes activas.
-La selección se guarda en `config/fuentes/<slug>.yaml`, con una lista `fuentes` de nombres de spiders, y
-reemplaza al valor por defecto de esa persona. Una lista vacía desactiva todas sus fuentes. Quien no tiene archivo
-usa el valor por defecto, así que agregar un perfil o un sitio nuevo solo cambia lo activo de quien no tiene
-archivo; para volver al valor por defecto, borra el archivo. Los archivos actuales son el valor por defecto de hoy.
+La selección se guarda en `config/fuentes_personalizadas.yaml`, un único archivo de excepciones con
+`<slug>: [spiders activos]`, y reemplaza al valor por defecto de esa persona. Una lista vacía desactiva todas sus
+fuentes. Guardar desde el explorador exactamente el valor por defecto borra la excepción. Quien no tiene entrada
+usa el valor por defecto, así que agregar un perfil o un sitio nuevo se refleja solo; el archivo está vacío mientras
+nadie se aparte de la regla.
 
 La siguiente corrida solo recolecta fuentes activas. Al volver a preparar Silver y publicar Gold,
 las fuentes desactivadas quedan fuera de la nueva publicación, incluso si hay corridas anteriores exitosas.
