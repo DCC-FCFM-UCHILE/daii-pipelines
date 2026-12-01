@@ -68,8 +68,8 @@ ETIQUETAS = {
     "fuente_b": "Fuente B",
     "item_a": "Ítem A",
     "item_b": "Ítem B",
-    "texto_a": "Texto A para el YAML",
-    "texto_b": "Texto B para el YAML",
+    "texto_a": "Texto A",
+    "texto_b": "Texto B",
     "codigo_curso": "Código del curso",
     "nombre_curso": "Curso",
 }

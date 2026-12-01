@@ -9,7 +9,7 @@ Cinco términos que se repiten:
 
 - **Spider:** programa que extrae los datos de una fuente (ORCID, OpenAlex, el sitio de una persona…).
 - **Run:** una ejecución de un spider. Deja sus archivos en `data/bronze/<spider>/<run_id>/`.
-- **Quality:** evaluación automática de cada run. El resultado es `ok`, `warn` (revisar) o `fail` (no se publica).
+- **Quality:** evaluación automática de cada run. El resultado es `ok`, `warn` (revisar; tampoco se publica hasta aceptarlo con `daii aceptar`) o `fail` (no se publica).
 - **Flow:** el pipeline completo orquestado con Prefect: bronze → quality → silver → gold.
 - **Versión (`build_id`):** conjunto de datos de silver preparado en un momento dado; `gold` publica una de ellas.
 
@@ -142,7 +142,7 @@ se publique el resultado.
 ### Agregar un académico
 
 1. Agrega la entrada en `config/academicos.yaml` con `slug`, `nombre`, `unidad` y los perfiles disponibles.
-   Los spiders de plataforma consultan los perfiles que les corresponden según la tabla, y las fuentes activas
+   Los spiders que se activan por perfil (todos menos `sitio_<slug>`) consultan los perfiles que les corresponden según la tabla, y las fuentes activas
    salen de la regla de prioridad de arriba mientras no agregues una excepción. Si usas una `unidad`
    nueva, agrégale nombre en `config/catalogos.yaml`.
 2. Para cubrir un sitio personal, crea el módulo en `src/daii/bronze/spiders/sites/` y su prueba según

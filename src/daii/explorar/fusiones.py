@@ -191,7 +191,10 @@ def _fusiones() -> None:
     resumen = df.group_by("tabla", "regla").agg(
         pl.len().alias("fusiones"), pl.col("similitud").min().alias("similitud mínima")
     )
-    ui.tabla(resumen.sort("tabla", "fusiones", descending=[False, True]), key="fusiones_resumen", altura="content")
+    resumen = resumen.sort("tabla", "fusiones", descending=[False, True]).with_columns(
+        pl.col("tabla").map_elements(_nombre_tabla, return_dtype=pl.String)
+    )
+    ui.tabla(resumen, key="fusiones_resumen", altura="content")
 
     c1, c2 = st.columns(2)
     tablas = sorted(df["tabla"].unique())

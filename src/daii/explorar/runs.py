@@ -129,7 +129,7 @@ def pagina() -> None:
         altura="content",
         ayudas={
             "run que usa silver": "El último run `ok` (o aceptado a mano): es el que alimenta lo publicado.",
-            "usa el último run": "«No» cuando el último run no es ok y silver usa uno anterior.",
+            "usa el último run": "Sin marcar cuando el último run no es ok y silver usa uno anterior.",
             "problemas": "Cantidad de problemas del último run.",
         },
     )

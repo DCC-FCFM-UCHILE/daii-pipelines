@@ -26,7 +26,8 @@ def _detalle(m: dict) -> None:
                 "estado",
                 pl.col("ultimo_run").map_elements(ui.fecha_run, return_dtype=pl.String).alias("último run"),
                 pl.col("run_en_uso")
-                .map_elements(lambda r: ui.fecha_run(r) if r else "ninguno", return_dtype=pl.String)
+                .map_elements(ui.fecha_run, return_dtype=pl.String)
+                .fill_null("ninguno")
                 .alias("run usado"),
             ),
             key=f"runs_{m['build_id']}",

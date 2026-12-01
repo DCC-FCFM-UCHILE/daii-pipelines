@@ -236,9 +236,7 @@ class CandidatoFusion(SQLModel, table=True):
     """
 
     __tablename__ = "candidato_fusion"
-    tabla: str = Field(
-        primary_key=True
-    )  # tipo de dato (el de silver; en las tablas con uniones difusas coincide con su nombre)
+    tabla: str = Field(primary_key=True)  # tipo silver; en uniones difusas, nombre de la tabla
     item_a: str = Field(primary_key=True, foreign_key="itembronze.id")
     item_b: str = Field(primary_key=True, foreign_key="itembronze.id")
     similitud: float

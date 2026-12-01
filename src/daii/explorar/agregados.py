@@ -49,7 +49,7 @@ def _produccion(df: pl.DataFrame, tipo: str, nombres: dict[str, str]) -> None:
         .mark_bar(color=AZUL, cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
         .encode(
             x=alt.X("año:O", title="Año", axis=alt.Axis(labelAngle=0, labelOverlap="greedy")),
-            y=alt.Y("cantidad:Q", title=f"Cantidad de {datos.TIPOS[tipo][0].lower()}"),
+            y=alt.Y("cantidad:Q", title="Cantidad"),
             tooltip=[alt.Tooltip("año:O", title="Año"), alt.Tooltip("cantidad:Q", title="Cantidad")],
         )
         .properties(height=280)
@@ -57,7 +57,7 @@ def _produccion(df: pl.DataFrame, tipo: str, nombres: dict[str, str]) -> None:
     st.altair_chart(chart, width="stretch")
     total = f"{por_anio['cantidad'].sum():,}".replace(",", ".")
     st.caption(
-        f"{total} {datos.TIPOS[tipo][0].lower()} entre {por_anio['año'].min()} y {por_anio['año'].max()}."
+        f"{total} filas entre {por_anio['año'].min()} y {por_anio['año'].max()}."
         + (" Lo compartido por varios académicos se cuenta una vez." if tipo in COMPARTIDAS else "")
     )
     if sin_anio:
@@ -129,8 +129,8 @@ def _filas_por_capa(tipo: str) -> None:
     st.subheader("Filas por capa")
     st.caption(
         "Bronze suma lo que reporta cada fuente, con repeticiones. Silver quita los duplicados dentro de cada "
-        "académico. Gold cuenta una fila por cada par académico–dato; puede ser menor que silver cuando se unen "
-        "registros de distintos académicos."
+        "académico. Gold cuenta una fila por cada par académico–dato (una obra compartida cuenta una vez por "
+        "cada académico que la tiene), así que sus cifras pueden diferir de las de silver."
     )
     todo = datos.embudo()
     actual = todo.filter(pl.col("tipo") == datos.TIPOS[tipo][0])

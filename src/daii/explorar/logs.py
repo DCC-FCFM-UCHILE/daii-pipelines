@@ -67,6 +67,7 @@ def pagina() -> None:
         persona=persona,
         evento=evento,
         desde=desde.isoformat() if desde else None,
+        limite=LIMITE,
     )
     if df.is_empty():
         st.info(

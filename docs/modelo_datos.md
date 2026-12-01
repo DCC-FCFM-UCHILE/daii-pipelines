@@ -576,14 +576,14 @@ La lista vigente es [`config/academicos.yaml`](../config/academicos.yaml): cada 
 
 ### 11.3 Cómo se obtiene cada dato hoy
 
-Todos los scrapers son deterministas y están escritos en código, uno por fuente o por sitio. No se usa un LLM en las corridas.
+Todos los scrapers son deterministas y están escritos en código, uno por fuente o por sitio. No se usa un LLM en los runs.
 
 | Dato | De dónde sale hoy |
 |---|---|
 | Lista de académicos, nombre, unidad y ORCID | `config/academicos.yaml`, a mano |
 | Identificadores | El ORCID se escribe en la config; OpenAlex busca el autor por ORCID y DBLP usa el `dblp` de la config |
 | Publicaciones | `orcid`, `openalex`, `dblp`, `portafolio`, `ucurriculum`, `cr2`, `anid` y los sitios personales. Se deduplican por DOI o título (ver README, «Deduplicación»). La indexación WoS/Scopus viene de `portafolio` y `cr2` |
-| Proyectos | `portafolio`, `ucurriculum`, `anid` (sin código ni rol) y los sitios personales. No se usa el CSV de ANID |
+| Proyectos | `orcid`, `portafolio`, `ucurriculum`, `anid` (sin código ni rol) y los sitios personales. No se usa el CSV de ANID |
 | Tesis | `portafolio`, `ucurriculum` y los sitios personales. No se cosecha `repositorio.uchile.cl` |
 | Cursos y dictaciones | `ucurriculum` (cursos por semestre), la docencia U-Campus del `portafolio` y los sitios personales. No se pide exportación a DAII |
 | Sitios personales y CVs | Un spider por persona (`sitio_<slug>`); los PDFs se leen con `pypdf`. Sin datos sensibles (RUT, nacimiento, dirección) |

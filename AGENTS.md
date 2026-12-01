@@ -6,7 +6,7 @@ Guía para agentes (y humanos) que trabajan en este repo. Léela entera antes de
 
 Pipeline de datos para el dashboard de la DAII (Dirección Académica, de Investigación e Innovación) de la FCFM
 (Facultad de Ciencias Físicas y Matemáticas), U. de Chile. Usa **scrapers custom en código**, no
-extracción con LLM en cada corrida: las páginas cambian poco y un parser determinista es barato, testeable y auditable.
+extracción con LLM en cada run: las páginas cambian poco y un parser determinista es barato, testeable y auditable.
 
 El modelo conceptual está en [docs/modelo_datos.md](docs/modelo_datos.md). Es el modelo objetivo: lo que gold
 implementa hoy está en `src/daii/gold/models.py`, y si difieren, manda el código.
@@ -87,7 +87,7 @@ config/academicos.yaml  ──semillas──▶  src/daii/bronze/      Scrapy (+
   - Al agregar un código a un vocabulario cerrado hay que agregarle nombre: `tests/test_catalogos.py` falla si falta
     (no cubre las métricas de OpenAlex, cuyos nombres pone la API).
   - En el explorador, los códigos se muestran con `datos.nombre()` (SQL) o `datos.catalogo()`.
-- Cada capa solo lee de la anterior: gold lee silver y silver lee bronze. Nunca al revés.
+- Las capas solo dependen hacia atrás (gold lee de silver y bronze, silver lee de bronze). Nunca al revés.
 - `explorar/` lee las tres capas, nada del pipeline lo importa y nunca escribe en `data/`. Su única escritura es
   `config/fuentes_personalizadas.yaml`, desde el modo Pipeline. Su diseño (identidad FCFM, estados, gráficos) está en
   `DESIGN.md` y el producto en `PRODUCT.md`.
@@ -132,9 +132,9 @@ Reglas:
   página tiene menús de navegación ajenos al académico.
 - Bronze guarda **texto como aparece**: no traducir, no mapear a catálogos, no inferir. Solo `clean()`/`texts()` y,
   cuando sea obvio, separar campos (título/venue/año). Lo demás va en silver.
-- Declarar `expect = {"tipo": mínimo}` con los mínimos que una corrida sana debe traer (con margen, por ejemplo
+- Declarar `expect = {"tipo": mínimo}` con los mínimos que un run sano debe traer (con margen, por ejemplo
   ~50% de lo que hay hoy). Es la alarma principal cuando un sitio cambia de estructura.
-- Usar Playwright (`meta={"playwright": True}`) solo si hace falta JS: hoy, `portafolio` (una SPA) y `sitio_susana_mondschein`. Ante un desafío
+- Usar Playwright (`meta={"playwright": True}`) solo si hace falta JS: hoy, entre otros, `portafolio` (una SPA). Ante un desafío
   anti-bot, buscar la API oficial: DBLP bloquea navegadores headless con Anubis, así que `dblp.py` consulta su
   endpoint SPARQL.
 - Logs con `daii.log.logger` y un `evento` (ver "Logs"), nunca `self.logger` ni `print`. Si el problema debe alertar,
@@ -220,7 +220,7 @@ Las reglas de este archivo siguen aplicando.
    - Para crear uno nuevo, hacerlo dentro de `.worktrees/` en la carpeta principal del proyecto (su `.gitignore` debe
      incluir `/.worktrees/`). Desde esa carpeta, después de `git fetch origin`:
      `git worktree add -b feat/mi-cambio .worktrees/mi-cambio origin/main`.
-   - Ejecutar los comandos desde el worktree. Para corridas locales, usar su directorio `data/` o un `DAII_DATA` propio.
+   - Ejecutar los comandos desde el worktree. Para runs locales, usar su directorio `data/` o un `DAII_DATA` propio.
 2. **Implementar por rondas.** Dividir el alcance en cambios coherentes. Para un bug o un comportamiento nuevo con
    lógica, aplicar TDD ligero: escribir o ajustar un caso de pytest, confirmar que falla por el motivo esperado,
    implementar lo mínimo y volver a correrlo. Usar fixtures y pruebas sin red. Para cambios triviales de texto o
@@ -232,7 +232,7 @@ Las reglas de este archivo siguen aplicando.
    - El push de una rama sin PR ya queda fuera del CI de este repo. Con un PR abierto, GitHub usa el marcador del
      último commit para omitir el CI del PR. [Documentación de GitHub](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/skip-workflow-runs).
 4. **Revisar con Ponytail.** Revisar el diff de la rama subida contra su base con `$ponytail-review`. Hacer handoffs
-   independientes y sin contexto previo por grupo de módulos afectado (núcleo bronze, spiders de plataforma,
+   independientes y sin contexto previo por grupo de módulos afectado (núcleo bronze, spiders de plataforma e institucionales,
    spiders de sitios, quality/silver/gold/flows). Entregar al revisor la base, el commit y los archivos a revisar.
    Si la revisión independiente no está disponible, revisar el diff y dejar constancia en el PR.
 5. **Resolver hallazgos.** Corregir o justificar cada hallazgo. Validar de nuevo, commitear las correcciones y
