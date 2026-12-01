@@ -1,4 +1,4 @@
-"""CLI: `daii run | serve | silver | gold | spiders | explorar`."""
+"""CLI: `daii run | serve | silver | gold | versions | diff | aceptar | logs | spiders | explorar`."""
 
 import argparse
 from pathlib import Path
@@ -11,30 +11,45 @@ load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(prog="daii")
+    p = argparse.ArgumentParser(
+        prog="daii",
+        description="Pipeline de datos de la DAII (FCFM, U. de Chile): bronze → quality → silver → gold.",
+        epilog=(
+            "ejemplos:\n"
+            "  daii run                    extrae las fuentes activas, evalúa y publica\n"
+            "  daii run --spiders orcid    lo mismo, solo con algunos spiders\n"
+            "  daii silver && daii gold    prepara una versión desde bronze y la publica\n"
+            "  daii explorar               abre el explorador en http://localhost:8501"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     sub = p.add_subparsers(dest="cmd", required=True)
     run = sub.add_parser("run", help="pipeline completo (bronze → quality → silver → gold)")
-    run.add_argument("--spiders", help="lista separada por comas (por defecto: todos)")
+    run.add_argument(
+        "--spiders",
+        help="lista separada por comas, p. ej. orcid,dblp. Por defecto corren todos los spiders activos "
+        "(config/fuentes_personalizadas.yaml); uno inactivo no corre aunque se nombre aquí",
+    )
     serve = sub.add_parser("serve", help="deployment programado en Prefect")
-    serve.add_argument("--cron", default="0 6 * * 1", help="cron (default: lunes 06:00)")
-    sub.add_parser("silver", help="reconstruir silver desde bronze")
-    gold = sub.add_parser("gold", help="publicar un candidato Silver")
-    gold.add_argument("--build-id")
-    sub.add_parser("versions", help="listar versiones de datos")
-    diff = sub.add_parser("diff", help="comparar versiones de datos")
-    diff.add_argument("anterior")
-    diff.add_argument("posterior")
+    serve.add_argument("--cron", default="0 6 * * 1", help="cron en UTC (default: lunes 06:00 UTC)")
+    sub.add_parser("silver", help="preparar un candidato de silver desde bronze e imprimir su build_id (no toca gold)")
+    gold = sub.add_parser("gold", help="publicar en gold un candidato de silver")
+    gold.add_argument("--build-id", help="versión a publicar (ver `daii versions`); por defecto, el último candidato")
+    sub.add_parser("versions", help="listar las versiones de datos (manifiestos en JSON)")
+    diff = sub.add_parser("diff", help="comparar dos versiones publicadas")
+    diff.add_argument("anterior", help="build_id de la versión anterior")
+    diff.add_argument("posterior", help="build_id de la versión posterior")
     sub.add_parser("spiders", help="listar spiders")
     sub.add_parser("explorar", help="app local para explorar bronze, silver y gold (Streamlit)")
     accept = sub.add_parser("aceptar", help="aceptar un run en warn revisado a mano (caída legítima)")
-    accept.add_argument("spider")
-    accept.add_argument("run_id")
+    accept.add_argument("spider", help="nombre del spider (ver `daii spiders`)")
+    accept.add_argument("run_id", help="run en warn a aceptar (carpeta en data/bronze/<spider>/)")
     logs = sub.add_parser("logs", help="consultar data/logs.sqlite")
-    logs.add_argument("--run-id")
-    logs.add_argument("--spider")
-    logs.add_argument("--nivel", default="INFO", help="mínimo (default: INFO)")
+    logs.add_argument("--run-id", help="solo los registros de este run")
+    logs.add_argument("--spider", help="solo los registros de este spider")
+    logs.add_argument("--nivel", default="INFO", help="nivel mínimo (default: INFO)")
     logs.add_argument("--desde", help="fecha ISO en UTC, p. ej. 2026-11-01")
-    logs.add_argument("--limite", type=int, default=200)
+    logs.add_argument("--limite", type=int, default=200, help="máximo de registros (default: 200)")
     args = p.parse_args()
 
     if args.cmd == "explorar":  # antes de importar Prefect: la app no lo necesita
@@ -77,7 +92,13 @@ def main() -> None:
         case "aceptar":
             from daii.quality.checks import aceptar
 
-            print(aceptar(args.spider, args.run_id)["status"])
+            try:
+                aceptar(args.spider, args.run_id)
+            except FileNotFoundError:
+                p.exit(1, f"daii: no existe el run {args.spider}/{args.run_id} (mira data/bronze/{args.spider}/).\n")
+            except (OSError, ValueError) as error:
+                p.exit(1, f"daii: no se pudo aceptar el run: {error}\n")
+            print(f"{args.spider}/{args.run_id} aceptado: cuenta como ok y se usará en la próxima publicación.")
         case "logs":
             from daii.log import consultar
 

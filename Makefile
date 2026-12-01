@@ -17,7 +17,7 @@ install: ## Instala dependencias y Chromium para Playwright
 	uv run playwright install chromium
 
 env: ## Crea .env desde .env.example (no pisa uno existente)
-	@test -f .env && echo ".env ya existe" || cp .env.example .env
+	@test -f .env && echo ".env ya existe: no se modificó" || cp .env.example .env
 
 test: ## Corre los tests (fixtures, sin red)
 	uv run pytest
@@ -33,12 +33,12 @@ format: ## Corrige lint y formatea
 typecheck: ## ty sobre src
 	uv run ty check src
 
-check: lint typecheck test ## lint + tipos + tests (lo que se pide antes de un PR)
+check: lint typecheck test ## lint + tipos + tests (no corre pre-commit: antes de un PR hazlo con `uv run pre-commit run --all-files`)
 
 run: ## Pipeline completo; SPIDERS=a,b para solo algunos
 	uv run daii run $(if $(SPIDERS),--spiders $(SPIDERS))
 
-crawl: ## Un spider suelto: make crawl SPIDER=orcid [PERSONA=slug]
+crawl: ## Un spider suelto, solo bronze y sin evaluar calidad: make crawl SPIDER=orcid [PERSONA=slug]
 	@test -n "$(SPIDER)" || { echo "Uso: make crawl SPIDER=<spider> [PERSONA=<slug>]"; exit 1; }
 	uv run scrapy crawl $(SPIDER) $(if $(PERSONA),-a persona=$(PERSONA))
 
@@ -48,10 +48,10 @@ spiders: ## Lista los spiders
 silver: ## Prepara un candidato Silver desde bronze (imprime su build_id)
 	uv run daii silver
 
-gold: ## Publica el último candidato Silver en gold
+gold: ## Publica en gold el último candidato de silver (otro: uv run daii gold --build-id <id>)
 	uv run daii gold
 
-migration: ## Nueva migración desde los modelos: make migration MSG="..." [ESQUEMA=logs] (default: gold)
+migration: ## Nueva migración desde los modelos: make migration MSG="..." [ESQUEMA=logs] (por defecto, el esquema de gold)
 	@test -n "$(MSG)" || { echo 'Uso: make migration MSG="descripción" [ESQUEMA=logs]'; exit 1; }
 	db=$$(mktemp -u --suffix=.sqlite); trap 'rm -f $$db' EXIT; uv run alembic -n $(ESQUEMA) -x db=$$db upgrade head \
 		&& uv run alembic -n $(ESQUEMA) -x db=$$db revision --autogenerate -m "$(MSG)"
@@ -59,7 +59,7 @@ migration: ## Nueva migración desde los modelos: make migration MSG="..." [ESQU
 logs: ## Últimos logs de data/logs.sqlite (ARGS="--nivel WARNING --spider orcid ...")
 	uv run daii logs $(ARGS)
 
-serve: ## Deployment programado en Prefect (CRON="..." opcional; default del CLI: lunes 06:00)
+serve: ## Deployment programado en Prefect, queda en primer plano (CRON="..." opcional; default: lunes 06:00 UTC)
 	uv run daii serve $(if $(CRON),--cron "$(CRON)")
 
 ui: ## UI de Prefect en http://127.0.0.1:4200

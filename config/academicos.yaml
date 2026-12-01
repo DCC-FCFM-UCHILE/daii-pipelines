@@ -1,8 +1,14 @@
-# Semillas: una entrada por académico/a. `slug` es la clave estable en todas las capas.
-# Las claves de `perfiles` deciden qué spiders de plataforma corren para esa persona:
-#   orcid, openalex (ID de autor, opcional: si falta se resuelve por ORCID), dblp (pid),
-#   ucurriculum (ficha institucional FCFM), sitio (sitio personal), cv (PDF)
-# Qué fuentes están activas y cuál gana al conciliar: config/fuentes/<slug>.yaml y `NIVELES` en src/daii/config.py.
+# Semillas: una entrada por persona. Campos:
+#   slug    identificador estable de la persona en todas las capas (no cambiarlo).
+#   nombre  nombre completo, tal como se muestra.
+#   unidad  código del departamento (DCC, DII…); su nombre completo está en config/catalogos.yaml.
+#   perfiles  enlaces o identificadores de la persona. Cada clave activa una fuente para ella:
+#     orcid, dblp (pid), openalex (ID de autor; opcional, si falta se busca por ORCID),
+#     ucurriculum, portafolio, cmm, cr2, anid (fichas en sitios institucionales),
+#     sitio (sitio personal) y cv (PDF del currículum, usado por el scraper del sitio).
+#     scholar, github y linkedin son solo enlaces informativos: ningún spider los lee.
+# Qué fuentes se usan por defecto y cuál gana al combinarlas: `NIVELES` en src/daii/config.py.
+# Las excepciones por persona están en config/fuentes_personalizadas.yaml.
 - slug: felipe-bravo
   nombre: Felipe Bravo-Marquez
   unidad: DCC

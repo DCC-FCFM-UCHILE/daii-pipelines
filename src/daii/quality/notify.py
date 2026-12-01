@@ -6,10 +6,17 @@ from email.message import EmailMessage
 
 from daii.log import logger
 
+LEYENDA = (
+    "FAIL: el spider no terminó bien, no trajo ítems o no alcanzó lo esperado; no se publica ese run.\n"
+    "WARN: hubo una caída o un problema parcial; tampoco se publica. Si la caída es legítima: "
+    "daii aceptar <spider> <run_id>.\n"
+    "Detalle de cada run: daii logs --run-id <run_id> o la página Logs del explorador (modo Pipeline)."
+)
+
 
 def report(results: list[dict], extra: str = "") -> str:
     lines = [f"[{r['status'].upper()}] {r['spider']} ({r['run_id']}): " + "; ".join(r["problems"]) for r in results]
-    return "\n".join(lines + ([extra] if extra else []))
+    return "\n".join(lines + ([extra] if extra else []) + ["", LEYENDA])
 
 
 def send(subject: str, body: str) -> bool:

@@ -50,13 +50,13 @@ def code_provenance() -> dict:
 def prepare(config_esperada: dict[str, str] | None = None) -> str:
     config = config_hashes()
     if config_esperada is not None and config != config_esperada:
-        raise ValueError("La configuración cambió durante la extracción; vuelva a correr el pipeline")
+        raise ValueError("La configuración cambió durante la extracción; vuelve a correr el pipeline (`daii run`)")
     VERSIONS.mkdir(parents=True, exist_ok=True)
     build_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ") + "-" + uuid4().hex[:8]
     runs = load.run_manifest()
     selected = [BRONZE / row["spider"] / row["run_en_uso"] for row in runs if row["run_en_uso"]]
     if not selected:
-        raise ValueError("No hay corridas completas para preparar Silver")
+        raise ValueError("No hay ningún run ok en bronze para preparar silver; corre antes el pipeline (`daii run`)")
     inputs = {str(p.relative_to(DATA)): digest(p) for r in selected if (p := r / "items.jsonl").is_file()}
     manifest = {
         "build_id": build_id,
@@ -71,20 +71,20 @@ def prepare(config_esperada: dict[str, str] | None = None) -> str:
         with logger.contextualize(componente="silver", build_id=build_id), archivo(candidate / "log.jsonl"):
             transform.build(candidate / "silver", selected)
             if any(digest(DATA / name) != expected for name, expected in inputs.items()):
-                raise ValueError("Bronze cambió durante Silver")
+                raise ValueError("Bronze cambió mientras se preparaba silver; vuelve a correr `daii silver`")
             if config_hashes() != manifest["config"]:
-                raise ValueError("La configuración cambió durante Silver; vuelva a preparar el candidato")
+                raise ValueError("La configuración cambió mientras se preparaba silver; vuelve a correr `daii silver`")
             manifest["silver"] = parquet_hashes(candidate / "silver")
             (candidate / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False))
             fijadas = ", ".join(f"{r['spider']}={r['run_en_uso']}" for r in runs if r["run_en_uso"])
-            logger.bind(evento="silver_preparado").info(f"corridas fijadas: {fijadas}")
+            logger.bind(evento="silver_preparado").info(f"runs fijados: {fijadas}")
         candidate.rename(VERSIONS / build_id)
     return build_id
 
 
 def _version(build_id: str) -> Path:
     if not build_id or Path(build_id).name != build_id or build_id in (".", ".."):
-        raise ValueError("Identificador de versión inválido")
+        raise ValueError("build_id inválido: usa uno de los que lista `daii versions`")
     return VERSIONS / build_id
 
 
@@ -95,7 +95,7 @@ def versions() -> list[dict]:
 def publish(build_id: str | None = None) -> dict[str, int]:
     candidates = versions()
     if not candidates:
-        raise ValueError("Ejecute daii silver para generar un candidato")
+        raise ValueError("No hay candidatos: corre `daii silver` para generar uno")
     directory = _version(build_id or candidates[-1]["build_id"])
     with logger.contextualize(componente="gold", build_id=directory.name), archivo(directory / "log.jsonl"):
         return _publish(directory)
@@ -114,16 +114,21 @@ def _publish(directory: Path) -> dict[str, int]:
                 has_version = current.execute("SELECT 1 FROM sqlite_master WHERE name='datarelease'").fetchone()
                 active = current.execute("SELECT build_id FROM datarelease").fetchone() if has_version else None
                 if active and active[0] > manifest["build_id"]:
-                    raise ValueError("El candidato es anterior a la versión vigente y nunca se publicó")
+                    raise ValueError(
+                        "El candidato es anterior a la versión publicada y nunca se publicó; "
+                        "prepara uno nuevo con `daii silver`"
+                    )
         if not snapshot.exists() and config_hashes() != manifest["config"]:
-            raise ValueError("La configuración cambió; vuelva a generar Silver")
+            raise ValueError("La configuración cambió desde que se preparó el candidato; vuelve a correr `daii silver`")
         if not snapshot.exists() and parquet_hashes(directory / "silver") != manifest["silver"]:
-            raise ValueError("El candidato Silver cambió")
+            raise ValueError("El candidato Silver cambió desde que se preparó; vuelve a correr `daii silver`")
         with tempfile.TemporaryDirectory(dir=GOLD_DB.parent) as temporary:
             db = Path(temporary) / "daii.sqlite"
             if snapshot.exists():
                 if digest(snapshot) != manifest.get("gold_sha256"):
-                    raise ValueError("La SQLite histórica cambió o su publicación quedó incompleta")
+                    raise ValueError(
+                        "La SQLite de esa versión cambió o su publicación quedó incompleta: no se puede volver a ella"
+                    )
                 shutil.copyfile(snapshot, db)
                 with sqlite3.connect(db) as connection:
                     try:
@@ -131,7 +136,10 @@ def _publish(directory: Path) -> dict[str, int]:
                     except sqlite3.OperationalError:  # publicada antes de Alembic
                         schema = None
                 if schema != load.head():
-                    raise ValueError(f"La versión usa el esquema {schema}, distinto de {load.head()}; regenérela")
+                    raise ValueError(
+                        f"La versión usa el esquema {schema}, distinto de {load.head()} (el del código actual); "
+                        "regenérala con `daii silver` y `daii gold`"
+                    )
                 counts = manifest["counts"]
                 published_at = manifest["published_at"]
             else:
@@ -143,7 +151,7 @@ def _publish(directory: Path) -> dict[str, int]:
                         connection.execute("PRAGMA integrity_check").fetchone() != ("ok",)
                         or connection.execute("PRAGMA foreign_key_check").fetchone()
                     ):
-                        raise ValueError("La SQLite candidata no pasó la validación")
+                        raise ValueError("La SQLite candidata no pasó la validación de integridad; no se publicó")
                 manifest |= {"gold_code": code_provenance(), "counts": counts}
             manifest |= {"published_at": published_at, "gold_sha256": digest(db)}
             sidecar = directory / "manifest.tmp"
@@ -165,7 +173,7 @@ def diff(before: str, after: str) -> dict:
     def read(build_id: str) -> tuple[dict, dict[str, Counter]]:
         directory = _version(build_id)
         if not (directory / "daii.sqlite").exists():
-            raise ValueError(f"La versión {build_id} no existe o nunca se publicó")
+            raise ValueError(f"La versión {build_id} no existe o nunca se publicó (mira `daii versions`)")
         manifest = json.loads((directory / "manifest.json").read_text())
         with sqlite3.connect((directory / "daii.sqlite").resolve().as_uri() + "?mode=ro", uri=True) as db:
             tables = db.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").fetchall()
