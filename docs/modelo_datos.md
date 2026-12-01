@@ -2,7 +2,13 @@
 
 Objetivo: que la Dirección Académica, de Investigación e Innovación (DAII) pueda ver, por académico/a, unidad o área: afiliaciones, áreas de investigación, publicaciones, tesis guiadas, proyectos y fondos, cursos, vinculación con el medio, productos (software, datos, patentes) y perfiles en la web.
 
-Construido a partir de los sitios de ejemplo (Bravo-Marquez, Toro, Ruiz del Solar, López Moncada, Förster, Verschae, Silva, Orchard). Lo que aparece en esos sitios y define el modelo:
+> **Estado.** Este documento describe el modelo **objetivo**. Lo que el pipeline publica hoy es un subconjunto,
+> definido en [`src/daii/gold/models.py`](../src/daii/gold/models.py), que es la referencia de lo implementado; ver
+> [«Implementación actual (gold)»](#9-implementación-actual-gold). Donde difieren, la nota **Hoy:** dice qué hay. En
+> resumen: no existen `PERSONA`, `ORGANIZACION`, `VENUE`, `AUTORIA`, `INSTRUMENTO` ni `FUENTE`. Solo los académicos
+> son filas propias (`Academico`); coautores, estudiantes, organizaciones y venues quedan como texto.
+
+Construido a partir de los sitios de ejemplo (Bravo-Marquez, Toro, Ruiz del Solar, López Moncada, Förster, Verschae, Silva, Orchard) y de la ficha institucional del DCC de Cerda. Lo que aparece en esos sitios y define el modelo:
 
 | Lo que vimos | Ejemplo | Dónde queda en el modelo |
 |---|---|---|
@@ -24,10 +30,10 @@ Construido a partir de los sitios de ejemplo (Bravo-Marquez, Toro, Ruiz del Sola
 
 ## Decisiones de diseño
 
-1. **Usamos `PERSONA` para todos y `ACADEMICO` como extensión.** Los coautores externos, los estudiantes tesistas y los co-PI de otras universidades también son personas. Así una autoría, una tesis o un proyecto apuntan siempre a `PERSONA`, y el dashboard filtra por `ACADEMICO` cuando corresponde. Esto permite armar redes de colaboración (por ejemplo Silva ↔ Orchard) sin duplicar datos.
-2. **Una sola tabla `ORGANIZACION` con `tipo` y `padre_id`.** Cubre universidades, facultades, departamentos, centros, institutos Milenio, laboratorios, agencias (ANID, CORFO), empresas y sociedades (IEEE, PHM Society).
-3. **Trazabilidad en todo.** Toda fila extraída lleva `fuente_id` (→ `FUENTE`), `extraido_en` y `confianza` (en gold: `EVIDENCIA` por fila y campo, ver §8). El dato puede venir de un scrapeo, de una API (ORCID/OpenAlex) o de ingreso manual. Cuando dos fuentes no coinciden, gana `verificado = true` (validación humana).
-4. **Deduplicación por identificadores persistentes.** DOI para publicaciones, ORCID para personas, ROR para organizaciones, código ANID para proyectos y ISSN/ISBN para venues.
+1. **Usamos `PERSONA` para todos y `ACADEMICO` como extensión.** Los coautores externos, los estudiantes tesistas y los co-PI de otras universidades también son personas. Así una autoría, una tesis o un proyecto apuntan siempre a `PERSONA`, y el dashboard filtra por `ACADEMICO` cuando corresponde. Esto permite armar redes de colaboración (por ejemplo Silva ↔ Orchard) sin duplicar datos. *Hoy:* solo hay `Academico` (su id es el `slug` de `config/academicos.yaml`); las tablas puente apuntan a él y los coautores van como texto en `Publicacion.autores`.
+2. **Una sola tabla `ORGANIZACION` con `tipo` y `padre_id`.** Cubre universidades, facultades, departamentos, centros, institutos Milenio, laboratorios, agencias (ANID, CORFO), empresas y sociedades (IEEE, PHM Society). *Hoy:* no existe; las organizaciones son texto (`Afiliacion.organizacion`).
+3. **Trazabilidad en todo.** Toda fila extraída lleva `fuente_id` (→ `FUENTE`), `extraido_en` y `confianza`. El dato puede venir de un scrapeo, de una API (ORCID/OpenAlex) o de ingreso manual. *Hoy:* gold no tiene `fuente_id`; usa `Evidencia` por fila y campo (ver §9). Cuando dos fuentes no coinciden, gana la de mayor nivel en `NIVELES` (`src/daii/config.py`, ver README «Fuentes»). La validación humana (`verificado`) es diseño pendiente; hoy solo se puede decidir una fusión o una separación en `config/fusiones_revisadas.yaml`.
+4. **Deduplicación en silver, con identificadores primero.** Se une por identificador cuando existe (DOI de la publicación, código del proyecto, ORCID de `config/academicos.yaml`) y, si no, por reglas por tipo de registro: título normalizado, similitud textual y año. Toda la lógica vive en `src/daii/silver/dedup.py` y cada unión heurística queda en la tabla `fusion` (regla y similitud) para auditarla; las dudosas quedan en `candidato_fusion`. Las reglas están en el README, sección «Deduplicación». *Hoy:* no se deduplica por ROR ni por ISSN/ISBN porque no existen `ORGANIZACION` ni `VENUE`.
 5. **Usamos catálogos y no texto libre** donde el dashboard agrega: jerarquía, tipo de publicación, instrumento de financiamiento, área (OCDE/FORD) y nivel de tesis. En gold, los datos guardan el código y la tabla `CATALOGO(campo, codigo, nombre)` trae el nombre que se muestra. Se edita en `config/catalogos.yaml`.
 
 ---
@@ -65,7 +71,7 @@ erDiagram
     PROYECTO }o--o{ PUBLICACION : "financia (PROYECTO_PUBLICACION)"
 
     CURSO ||--o{ DICTACION : "se dicta en"
-    ACADEMICO ||--o{ DICTACION : dicta
+    PERSONA ||--o{ DICTACION : dicta
     ORGANIZACION ||--o{ CURSO : imparte
 
     PERSONA ||--o{ ACTIVIDAD_PARTICIPANTE : realiza
@@ -79,11 +85,10 @@ erDiagram
     PERSONA ||--o{ DISTINCION : recibe
     ORGANIZACION ||--o{ DISTINCION : otorga
 
-    FUENTE ||--o{ PERFIL_EXTERNO : "extraída desde"
     PERFIL_EXTERNO ||--o{ FUENTE : "genera extracciones"
 ```
 
-> Por legibilidad, el diagrama no dibuja las flechas `fuente_id` → `FUENTE`, pero todas las entidades extraídas tienen esa columna.
+> Por legibilidad, el diagrama no dibuja las flechas `fuente_id` → `FUENTE`, pero en el modelo objetivo todas las entidades extraídas tienen esa columna. *Hoy:* gold no tiene `FUENTE`; la trazabilidad la dan `ItemBronze` y `Evidencia` (§9).
 
 ---
 
@@ -187,6 +192,8 @@ erDiagram
     PERSONA ||--o{ PERFIL_EXTERNO : tiene
 ```
 
+> **Hoy:** `Academico` (id = `slug`; nombre, unidad, cargo, ORCID, email, foto y bio, con nombre y unidad que vienen de `config/academicos.yaml`), `PerfilExterno`, `Afiliacion` (la organización es texto), `Formacion` (institución como texto) y `Area` (solo el nombre, por académico). No hay `PERSONA`, `ORGANIZACION` ni `ACADEMICO_AREA`.
+
 ---
 
 ## 3. Producción científica
@@ -253,6 +260,8 @@ erDiagram
 
 > El cuartil y el ranking CORE cambian cada año. Si el dashboard debe mostrar el cuartil vigente al publicar, conviene una tabla `VENUE_METRICA(venue_id, anio, cuartil, sjr, jif)`. Por ahora queda como atributo simple.
 
+> **Hoy:** `Publicacion` (id = DOI o `t:<título normalizado>`; venue y autores como texto) y la tabla puente `PublicacionAcademico` con `confianza`. Además `Metrica` (valores de OpenAlex por académico). No hay `VENUE`, `AUTORIA` ni vínculos con áreas o proyectos.
+
 ---
 
 ## 4. Formación de capital humano (tesis)
@@ -281,6 +290,8 @@ erDiagram
     PERSONA ||--o{ DIRECCION_TESIS : guia
     PERSONA ||--o{ TESIS : escribe
 ```
+
+> **Hoy:** `Tesis` (el estudiante es texto: `estudiante`) y `DireccionTesis` (académico ↔ tesis, con rol).
 
 ---
 
@@ -323,6 +334,8 @@ erDiagram
 
 > Los centros Basal o Milenio (CENIA, IMFD, MAS, AMTC) son a la vez `ORGANIZACION` (para afiliarse) y `PROYECTO` (para contar la adjudicación y el monto). Ambos registros se conectan con `PROYECTO.institucion_ejecutora_id`, o se reconocen por compartir la sigla.
 
+> **Hoy:** `Proyecto` (id = código o hash del título; instrumento como código cerrado, monto como texto) y `ParticipacionProyecto`. No hay `INSTRUMENTO` ni ejecutora.
+
 ---
 
 ## 6. Docencia
@@ -353,6 +366,8 @@ erDiagram
     CURSO ||--o{ DICTACION : "se dicta en"
     PERSONA ||--o{ DICTACION : dicta
 ```
+
+> **Hoy:** `Curso` (solo código y nombre) y `Dictacion` (año, semestre, rol e institución como texto, apuntando a `Academico`).
 
 ---
 
@@ -418,6 +433,8 @@ erDiagram
     PERSONA ||--o{ DISTINCION : recibe
 ```
 
+> **Hoy:** `Actividad` (una fila por académico, con su rol), `Producto` + `ProductoAcademico`, `Distincion` (otorgante como texto), y dos tablas que el modelo objetivo no tiene: `LinkDescubierto` y `PaginaRelacionada`, con los links y páginas que los spiders encuentran. No hay `PRODUCTO_VINCULO` ni `ACTIVIDAD_PARTICIPANTE`.
+
 ---
 
 ## 8. Trazabilidad y scraping
@@ -438,9 +455,28 @@ erDiagram
     PERFIL_EXTERNO ||--o{ FUENTE : "genera"
 ```
 
-Columnas comunes en todas las entidades extraídas: `fuente_id`, `extraido_en`, `confianza` (0–1) y `verificado` (bool, validación humana).
+Columnas comunes en el modelo objetivo, para todas las entidades extraídas: `fuente_id`, `extraido_en`, `confianza` (0–1) y `verificado` (bool, validación humana).
 
-### Implementación actual (gold)
+> **Hoy:** gold no tiene `FUENTE` ni columnas comunes. La procedencia está en `ItemBronze` y `Evidencia` (sección siguiente). `confianza` existe solo en `PublicacionAcademico` y `verificado` no existe. El estado de cada spider está en `ScrapeRun`.
+
+---
+
+## 9. Implementación actual (gold)
+
+El esquema real está en [`src/daii/gold/models.py`](../src/daii/gold/models.py) y lo crean las migraciones de Alembic. Estas son sus tablas:
+
+| Grupo | Tablas | Qué guardan |
+|---|---|---|
+| Académico | `Academico`, `PerfilExterno`, `Afiliacion`, `Formacion`, `Area`, `Metrica` | Una fila por académico (id = `slug`) y lo que se sabe de él/ella. Organizaciones e instituciones son texto |
+| Producción | `Publicacion` + `PublicacionAcademico`, `Proyecto` + `ParticipacionProyecto`, `Tesis` + `DireccionTesis` | Entidades compartidas con clave estable (DOI, código o hash) y una tabla puente hacia `Academico` |
+| Docencia | `Curso` + `Dictacion` | El curso es compartido; cada dictación apunta a un académico |
+| Vinculación | `Actividad`, `Producto` + `ProductoAcademico`, `Distincion` | Actividades, productos y distinciones |
+| Links | `LinkDescubierto`, `PaginaRelacionada` | Lo que los spiders encuentran en los sitios (no están en el modelo objetivo) |
+| Trazabilidad | `ItemBronze`, `Evidencia` | De qué ítem bronze salió cada fila y cada campo |
+| Auditoría de la deduplicación | `Fusion`, `CandidatoFusion` (`candidato_fusion`) | Qué unió el deduplicador y qué dejó pendiente |
+| Operación | `Catalogo`, `ScrapeRun`, `DataRelease` | Nombres legibles de los códigos, estado de cada spider y versión publicada |
+
+### Trazabilidad
 
 En vez de un `fuente_id` por fila, gold usa dos tablas. Así una fila puede tener varias fuentes y un deduplicador
 puede fusionar filas:
@@ -456,166 +492,108 @@ puede fusionar filas:
 
 Fusionar dos filas (deduplicación) consiste en unir sus evidencias `campo = ''` y quedarse con la evidencia de campo
 del valor que gana. Silver ya trae esa información: `item_ids` en cada fila y `origen` (campo → item) en
-publicaciones. Todavía falta `verificado`.
+publicaciones.
+
+### Auditoría de la deduplicación
+
+- **`Fusion(tabla, fila_id, item_a, item_b, regla, similitud)`**: una arista por cada unión hecha por una heurística.
+  Las uniones por clave idéntica (mismo DOI, filas iguales) no la dejan. `regla` es un código con nombre en
+  `config/catalogos.yaml`.
+- **`CandidatoFusion`**: pares que la heurística no unió por dudosos (`similitud` y `diferencia`). Siguen siendo dos
+  filas hasta que alguien decida en `config/fusiones_revisadas.yaml` (`fusionar` o `separar`).
+
+### Operación
+
+- **`Catalogo(campo, codigo, nombre)`**: el nombre que se muestra de cada código. Se edita en `config/catalogos.yaml`.
+- **`ScrapeRun`**: último run evaluado de cada spider (`estado`, `problemas`, `conteos`) y el `run_en_uso` que alimenta silver.
+- **`DataRelease`**: una fila con el `build_id` publicado y su fecha; enlaza la SQLite con `data/versions/<build_id>/`.
 
 ---
 
-## 9. Preguntas que el dashboard debe poder responder
+## 10. Preguntas que el dashboard debe poder responder
 
-- ¿Cuántas publicaciones WoS/Scopus Q1 tuvo cada departamento o área en los últimos 5 años? → `PUBLICACION` × `AUTORIA` × `ACADEMICO.unidad_principal_id` × `VENUE`
-- ¿Quiénes tienen un Fondecyt vigente como IR y cuánto suman los montos? → `PROYECTO` × `PARTICIPACION_PROYECTO` × `INSTRUMENTO`
-- ¿Qué académicos colaboran entre sí, dentro o fuera de su departamento? → `AUTORIA` y `PARTICIPACION_PROYECTO` (grafo persona–persona)
-- ¿Cuántas tesis de doctorado o magíster guía cada académico? → `DIRECCION_TESIS` × `TESIS`
-- ¿Quiénes trabajan en IA, astro o energía y en qué centros participan? → `ACADEMICO_AREA` + `AFILIACION`
-- ¿Qué carga docente tiene cada académico por semestre? → `DICTACION`
-- ¿Qué vinculación con el medio y qué productos de transferencia hay? → `ACTIVIDAD`, `PRODUCTO`
-- ¿Qué perfiles están desactualizados o tienen datos sin verificar? → `PERFIL_EXTERNO.ultima_extraccion`, `verificado`
+Cada pregunta indica si el modelo implementado ya la responde (*hoy: sí, parcial o no*).
+
+- ¿Cuántas publicaciones WoS/Scopus Q1 tuvo cada departamento o área en los últimos 5 años? → `PUBLICACION` × `AUTORIA` × `ACADEMICO.unidad_principal_id` × `VENUE`. *Hoy: parcial.* Hay `indexada_wos`, `indexada_scopus` y la unidad, pero no hay cuartil (no existe `VENUE`).
+- ¿Quiénes tienen un Fondecyt vigente como IR y cuánto suman los montos? → `PROYECTO` × `PARTICIPACION_PROYECTO` × `INSTRUMENTO`. *Hoy: parcial.* `Proyecto` trae instrumento, años y `rol`, pero el monto es texto y el rol depende de la fuente.
+- ¿Qué académicos colaboran entre sí, dentro o fuera de su departamento? → `AUTORIA` y `PARTICIPACION_PROYECTO` (grafo persona–persona). *Hoy: parcial.* Las tablas puente unen a los académicos de la lista; los coautores externos son texto.
+- ¿Cuántas tesis de doctorado o magíster guía cada académico? → `DIRECCION_TESIS` × `TESIS`. *Hoy: sí.*
+- ¿Quiénes trabajan en IA, astro o energía y en qué centros participan? → `ACADEMICO_AREA` + `AFILIACION`. *Hoy: parcial.* Áreas y organizaciones son texto sin normalizar.
+- ¿Qué carga docente tiene cada académico por semestre? → `DICTACION`. *Hoy: sí.*
+- ¿Qué vinculación con el medio y qué productos de transferencia hay? → `ACTIVIDAD`, `PRODUCTO`. *Hoy: sí.*
+- ¿Qué perfiles están desactualizados o tienen datos sin verificar? → `PERFIL_EXTERNO.ultima_extraccion`, `verificado`. *Hoy: no.* Esas columnas no existen; `ScrapeRun` solo dice si cada spider está sano.
 
 ---
 
-## 10. Links para scrapear
+## 11. Fuentes de datos
 
-### 10.1 Fuentes generales (para todo el cuerpo académico)
+La columna **Hoy** dice qué spider la usa; «—» es una fuente identificada que el pipeline todavía no extrae. La lista de spiders y su prioridad están en el README, sección «Fuentes».
 
-| Fuente | URL | Qué entrega | Cómo |
-|---|---|---|---|
-| Cuerpo académico FCFM | https://ingenieria.uchile.cl/sobre-la-fcfm/organizacion/personas/cuerpo-academico | Lista de académicos por departamento (semilla de `ACADEMICO`) | HTML |
-| Ejemplo por depto. (DCC) | http://ingenieria.uchile.cl/sobre-la-fcfm/organizacion/personas/cuerpo-academico/ciencias-de-la-computacion | Ficha individual (`?qui_id=`) | HTML |
-| Portafolio académico U. de Chile | https://www.uchile.cl/portafolio-academico/perfilAcademico.jsf?username={user} | Jerarquía, grados, publicaciones y proyectos declarados | HTML |
-| IDIA – Iniciativa de Datos e IA | https://idia.uchile.cl/ | Académicos IDIA | HTML |
-| **DCC – fichas de académicos** | https://dcc.uchile.cl/nosotros/academicos/ → https://dcc.uchile.cl/nosotros/academico/{slug}/ | **La mejor fuente estructurada:** nombramiento, grados, cursos por semestre (últimos 7 años), tesis guiadas, proyectos y publicaciones. El índice enlaza a unas 26 fichas | HTML |
-| U-Cursos (público) | http://www.u-cursos.cl/ingenieria/{codigo}/ | Página y programa de cada curso | HTML |
-| uPapers DCC | https://upapers.dcc.uchile.cl/ | Publicaciones del DCC | HTML |
-| DCC – Fondecyt/Fondef/Laboratorios | https://dcc.uchile.cl/ (menú Investigación) | Proyectos y laboratorios del depto. | HTML |
-| DCC – académicos y noticias | https://dcc.uchile.cl/ · https://comunicaciones.dcc.uchile.cl/news/ | Personas y prensa (adjudicaciones) | HTML |
-| Noticias FCFM | https://ingenieria.uchile.cl/noticias/ | Prensa, vinculación | HTML |
-| Repositorio de tesis U. de Chile | https://repositorio.uchile.cl/ | Tesis, guías, año | OAI-PMH: https://repositorio.uchile.cl/oai/request |
-| U-Campus / catálogo de cursos | https://ucampus.uchile.cl/ | Cursos y dictaciones (requiere acceso; mejor exportado por DAII) | manual/API interna |
-| ANID – Repositorio | https://repositorio.anid.cl/ | Proyectos Fondecyt/Fondef con código, IR y monto | HTML/OAI |
-| ANID – Datos abiertos | https://github.com/ANID-GITHUB | Bases históricas de proyectos adjudicados (CSV) | CSV |
-| ORCID API pública | https://pub.orcid.org/v3.0/{orcid}/works | Trabajos, empleos, educación, fondos | JSON |
-| OpenAlex | https://api.openalex.org/authors?filter=orcid:{orcid} · https://api.openalex.org/works?filter=author.id:{id} | Publicaciones, citas, venues, temas, instituciones (ROR) | JSON, gratis |
-| OpenAlex – institución U. de Chile | https://api.openalex.org/institutions/ror:047gc3g35 | Toda la producción UChile para cruzar | JSON |
-| Crossref | https://api.crossref.org/works/{doi} | Metadatos por DOI y fondos declarados (funder) | JSON |
-| DBLP | https://dblp.org/pid/{pid}.xml | Publicaciones de computación | XML |
-| Semantic Scholar | https://api.semanticscholar.org/graph/v1/author/{id}/papers | Papers y citas | JSON |
-| NASA ADS | https://ui.adsabs.harvard.edu/ (API: https://api.adsabs.harvard.edu/v1/) | Astronomía (Förster) | JSON, requiere token |
-| ACL Anthology | https://aclanthology.org/people/ | NLP | HTML/BibTeX |
-| ROR | https://api.ror.org/organizations?query={nombre} | Normalizar `ORGANIZACION` | JSON |
-| Scimago (SJR) | https://www.scimagojr.com/journalrank.php | Cuartiles por año | CSV |
-| CORE Rankings | https://portal.core.edu.au/conf-ranks/ | Ranking de conferencias | CSV |
-| Google Scholar | https://scholar.google.com/citations?user={id} | Citas, índice h | HTML; bloquea scrapers, usar con moderación o como fallback |
-| CENIA / IMFD / MAS / CMM / AMTC | https://www.cenia.cl · https://imfd.cl · https://astrofisicamas.cl · https://www.cmm.uchile.cl · http://www.amtc.cl | Afiliaciones a centros | HTML |
+### 11.1 Fuentes generales (para todo el cuerpo académico)
 
-### 10.2 Semillas por académico (encontradas en el scrapeo)
+| Fuente | URL | Qué entrega | Cómo | Hoy |
+|---|---|---|---|---|
+| Cuerpo académico FCFM | https://ingenieria.uchile.cl/sobre-la-fcfm/organizacion/personas/cuerpo-academico | Lista de académicos por departamento (semilla de `ACADEMICO`) | HTML | — (la lista sale de `config/academicos.yaml`) |
+| Ejemplo por depto. (DCC) | http://ingenieria.uchile.cl/sobre-la-fcfm/organizacion/personas/cuerpo-academico/ciencias-de-la-computacion | Ficha individual (`?qui_id=`) | HTML | — |
+| Portafolio académico U. de Chile | https://portafolio-academico.uchile.cl/perfil/{id}-{nombre} | Nombramientos, cargos, docencia U-Campus, publicaciones con indexación WoS/Scopus, proyectos, tesis y extensión | HTML (SPA: Playwright y paginación por clics) | `portafolio` |
+| IDIA – Iniciativa de Datos e IA | https://idia.uchile.cl/ | Académicos IDIA | HTML | — |
+| **DCC – fichas de académicos** | https://dcc.uchile.cl/nosotros/academicos/ → https://dcc.uchile.cl/nosotros/academico/{slug}/ | **La mejor fuente estructurada:** nombramiento, grados, cursos por semestre (últimos 7 años), tesis guiadas, proyectos y publicaciones. El índice enlaza a decenas de fichas; hoy 8 de los 38 académicos de `config/academicos.yaml` tienen `ucurriculum` | HTML | `ucurriculum` |
+| U-Cursos (público) | http://www.u-cursos.cl/ingenieria/{codigo}/ | Página y programa de cada curso | HTML | — |
+| uPapers DCC | https://upapers.dcc.uchile.cl/ | Publicaciones del DCC | HTML | — |
+| DCC – Fondecyt/Fondef/Laboratorios | https://dcc.uchile.cl/ (menú Investigación) | Proyectos y laboratorios del depto. | HTML | — |
+| DCC – académicos y noticias | https://dcc.uchile.cl/ · https://comunicaciones.dcc.uchile.cl/news/ | Personas y prensa (adjudicaciones) | HTML | — |
+| Noticias FCFM | https://ingenieria.uchile.cl/noticias/ | Prensa, vinculación | HTML | — |
+| Repositorio de tesis U. de Chile | https://repositorio.uchile.cl/ | Tesis, guías, año | OAI-PMH: https://repositorio.uchile.cl/oai/request | — |
+| U-Campus / catálogo de cursos | https://ucampus.uchile.cl/ | Cursos y dictaciones (requiere acceso; mejor exportado por DAII) | manual/API interna | — (el portafolio ya trae la docencia U-Campus) |
+| ANID – Portal del Investigador | https://investigadores.anid.cl/es/public_search/researcher?id={n} | Currículo, producción con DOI y proyectos con fuente y años (sin código ni rol) | HTML | `anid` |
+| ANID – Repositorio | https://repositorio.anid.cl/ | Proyectos Fondecyt/Fondef con código, IR y monto | HTML/OAI | — |
+| ANID – Datos abiertos | https://github.com/ANID-GITHUB | Bases históricas de proyectos adjudicados (CSV) | CSV | — |
+| ORCID API pública | https://pub.orcid.org/v3.0/{orcid}/record | Trabajos, empleos, educación, fondos | JSON | `orcid` |
+| OpenAlex | https://api.openalex.org/authors?filter=orcid:{orcid} · https://api.openalex.org/works?filter=author.id:{id} | Publicaciones, citas, venues, temas, instituciones (ROR) | JSON, gratis | `openalex` |
+| OpenAlex – institución U. de Chile | https://api.openalex.org/institutions/ror:047gc3g35 | Toda la producción UChile para cruzar | JSON | — |
+| Crossref | https://api.crossref.org/works/{doi} | Metadatos por DOI y fondos declarados (funder) | JSON | — |
+| DBLP | https://sparql.dblp.org/sparql | Publicaciones de computación | SPARQL. Las páginas de dblp.org están detrás de Anubis, que bloquea navegadores headless, y no se evade | `dblp` |
+| Semantic Scholar | https://api.semanticscholar.org/graph/v1/author/{id}/papers | Papers y citas | JSON | — |
+| NASA ADS | https://ui.adsabs.harvard.edu/ (API: https://api.adsabs.harvard.edu/v1/) | Astronomía (Förster) | JSON, requiere token | — |
+| ACL Anthology | https://aclanthology.org/people/ | NLP | HTML/BibTeX | — |
+| ROR | https://api.ror.org/organizations?query={nombre} | Normalizar `ORGANIZACION` | JSON | — |
+| Scimago (SJR) | https://www.scimagojr.com/journalrank.php | Cuartiles por año | CSV | — |
+| CORE Rankings | https://portal.core.edu.au/conf-ranks/ | Ranking de conferencias | CSV | — |
+| Google Scholar | https://scholar.google.com/citations?user={id} | Citas, índice h | **No se scrapea:** bloquea y sus términos lo prohíben (AGENTS.md). Solo se guarda el enlace del perfil | — |
+| CMM | https://www.cmm.uchile.cl | Fichas de investigadores del CMM | HTML | `cmm` |
+| CR2 | https://www.cr2.cl | Fichas del CR2: papers con línea CR2, indexación y acceso abierto | HTML | `cr2` |
+| CENIA / IMFD / MAS / AMTC | https://www.cenia.cl · https://imfd.cl · https://astrofisicamas.cl · http://www.amtc.cl | Afiliaciones a centros | HTML | — |
+| Sitios personales y CV | el `sitio` de cada perfil en `config/academicos.yaml` | Secciones del sitio, subpáginas y CV (HTML o PDF) | HTML/PDF | `sitio_<slug>` |
 
-```yaml
-- nombre: Felipe Bravo-Marquez
-  unidad: DCC / IDIA (Director)
-  sitio: https://felipebravom.com/
-  cv: https://felipebravom.com/cv/        # sección CV web/PDF en el sitio
-  orcid: 0000-0002-2153-4306
-  scholar: https://scholar.google.com/citations?user=q--XWcQAAAAJ
-  dblp: https://dblp.org/pid/04/8612.html
-  scopus: https://www.scopus.com/authid/detail.uri?authorId=36627971200
-  semantic_scholar: https://www.semanticscholar.org/author/Felipe-Bravo-Marquez/2998375
-  wos: https://www.webofscience.com/wos/author/record/1907195
-  acl: https://aclanthology.org/people/f/felipe-bravo-marquez/
-  github: https://github.com/felipebravom
-  portafolio_uchile: http://www.uchile.cl/portafolio-academico/perfilAcademico.jsf?username=felipebravom
-  fcfm: http://ingenieria.uchile.cl/sobre-la-fcfm/organizacion/personas/cuerpo-academico/ciencias-de-la-computacion?qui_id=121
-  imfd: https://imfd.cl/en/investigador/felipe-bravo-marquez/
-  cursos: [https://github.com/dccuchile/CC5205/, https://github.com/dccuchile/CC6104, https://github.com/dccuchile/CC6205/, https://github.com/dccuchile/PerspectivasIA]
-  afiliaciones: [DCC, IDIA, CENIA, IMFD, ReLeLa (https://relela.com), Waikato AI Institute]
+### 11.2 Lista de académicos
 
-- nombre: Matías Toro
-  unidad: DCC (PLEIAD)
-  sitio: https://matiastoro.github.io/   # tiene secciones Papers, Students, Projects, Teaching
-  orcid: 0000-0002-5315-0198
-  scholar: https://scholar.google.com/citations?user=hRPJ-ZIAAAAJ
-  dblp: https://dblp.org/pid/169/6836.html
-  github: https://github.com/matiastoro
-  grupo: https://pleiad.cl
-  papers_pdf: http://pleiad.dcc.uchile.cl/papers/   # patrón {anio}/{autor}-{venue}{anio}.pdf
-  prensa:
-    - https://comunicaciones.dcc.uchile.cl/news/958-profesores-matias-toro-y-valentin-barriere-se-adjudicaron-fondecyt-de-iniciacion-2025/
-    - https://ingenieria.uchile.cl/noticias/212487/investigadoresas-fcfm-realizaran-proyectos-con-instituciones-alemanas
+La lista vigente es [`config/academicos.yaml`](../config/academicos.yaml): cada entrada tiene `slug`, `nombre`, `unidad` y sus `perfiles` (la cabecera del archivo explica cada clave). Es también la semilla de los spiders. Para agregar a alguien, ver README, «Agregar un académico». Los sitios personales tienen un spider por persona en `src/daii/bronze/spiders/sites/`.
 
-- nombre: Javier Ruiz del Solar
-  unidad: DIE / AMTC (Director Ejecutivo)
-  sitio: https://www.cec.uchile.cl/~jruizd/
-  links: [http://www.amtc.cl, http://www.robocup.cl, http://vision.die.uchile.cl, http://www.robot.cl, http://ewh.ieee.org/reg/9/robotica]
-  nota: sitio antiguo y con poca información; completar con ORCID/OpenAlex/portafolio
+### 11.3 Cómo se obtiene cada dato hoy
 
-- nombre: Claudia López Moncada
-  unidad: DCC / IDIA
-  sitio: https://claudialopezmoncada.com/    # devuelve 429 si se piden muchas páginas seguidas: aplicar rate limit
-  secciones: [bio/, news/, outreach/, publications/, research/, students/, teaching/]
-  scholar: https://scholar.google.com/citations?user=vw1dhvcAAAAJ
-  linkedin: https://www.linkedin.com/in/claudia-lopez-0218164/
-  afiliaciones: [CENIA, ASOR (Instituto Milenio), ChileWiC (https://chilewic.cl/), dashAI (https://www.dash-ai.com/)]
-  vinculacion: [CSCW 2026 Senior PC (https://cscw.acm.org/2026/)]
+Todos los scrapers son deterministas y están escritos en código, uno por fuente o por sitio. No se usa un LLM en las corridas.
 
-- nombre: Francisco Förster Burón
-  unidad: IDIA / CMM; Director MAS
-  sitio: https://fforster.github.io/
-  orcid: 0000-0003-3459-2270
-  scholar: https://scholar.google.com/citations?user=ptRI8_sAAAAJ
-  ads: https://ui.adsabs.harvard.edu/search/q=author%3A%22forster%2C%20f%22%20collection%3Aastronomy%20property%3Arefereed
-  github: https://github.com/fforster
-  productos: [https://alerce.science/, https://alerce.science/high-cadence-transient-survey-hits/]
-  afiliaciones: [MAS (https://astrofisicamas.cl/), CMM, CATA (https://cata.cl/), MDS (https://mds.uchile.cl/)]
+| Dato | De dónde sale hoy |
+|---|---|
+| Lista de académicos, nombre, unidad y ORCID | `config/academicos.yaml`, a mano |
+| Identificadores | El ORCID se escribe en la config; OpenAlex busca el autor por ORCID y DBLP usa el `dblp` de la config |
+| Publicaciones | `orcid`, `openalex`, `dblp`, `portafolio`, `ucurriculum`, `cr2`, `anid` y los sitios personales. Se deduplican por DOI o título (ver README, «Deduplicación»). La indexación WoS/Scopus viene de `portafolio` y `cr2` |
+| Proyectos | `portafolio`, `ucurriculum`, `anid` (sin código ni rol) y los sitios personales. No se usa el CSV de ANID |
+| Tesis | `portafolio`, `ucurriculum` y los sitios personales. No se cosecha `repositorio.uchile.cl` |
+| Cursos y dictaciones | `ucurriculum` (cursos por semestre), la docencia U-Campus del `portafolio` y los sitios personales. No se pide exportación a DAII |
+| Sitios personales y CVs | Un spider por persona (`sitio_<slug>`); los PDFs se leen con `pypdf`. Sin datos sensibles (RUT, nacimiento, dirección) |
+| Cuartiles SJR y ranking CORE | No se extraen |
 
-- nombre: Rodrigo Verschae
-  unidad: IDIA (desde agosto 2026)
-  sitio: https://rodrigo.verschae.org/
-  secciones: [publications/, research/, news/]
-  feed: https://rodrigo.verschae.org/feed.xml
-  orcid: 0000-0002-1661-3309
-  scholar: https://scholar.google.com/citations?user=Fv1lZNkAAAAJ
-  scopus: https://www.scopus.com/authid/detail.uri?authorId=8436903800
-  wos: https://www.webofscience.com/wos/author/record/K-4469-2012
-  researchgate: https://www.researchgate.net/profile/Rodrigo-Verschae
-  lab: https://sites.google.com/uoh.cl/uoh-ris-lab/
+---
 
-- nombre: Jorge F. Silva
-  unidad: DIE (Information and Decision Systems Group)
-  cv: https://jorgesil77.github.io/files/cv.pdf    # PDF: formación, proyectos con código Fondecyt y rol, distinciones, publicaciones
-  sitio: https://jorgesil77.github.io/
-  nota: el CV es de ~2019; contrastar con ORCID/OpenAlex
+## Apéndice. Notas de los sitios de ejemplo
 
-- nombre: Marcos E. Orchard
-  unidad: DIE; Director CASE
-  sitio: https://www.morchard.cl/
-  secciones:
-    - https://www.morchard.cl/about-me/
-    - https://www.morchard.cl/research-experience/
-    - https://www.morchard.cl/awards-distinctions/
-    - https://www.morchard.cl/journal-publications/
-    - https://www.morchard.cl/conference-articles/
-    - https://www.morchard.cl/books-books-chapters/
-    - https://www.morchard.cl/teaching/
-    - https://www.morchard.cl/dissemination-and-transfer/
-  wp_api: https://www.morchard.cl/wp-json/wp/v2/pages   # WordPress: contenido en JSON, más fácil que parsear HTML
-  researcher_id: H-4418-2013
-  publons: https://publons.com/researcher/2628696/marcos-e-orchard/
-  afiliaciones: [CASE (https://centroelectromovilidad.cl/), AC3E USM (http://ac3e.usm.cl/), Centro de Energía (http://centroenergia.cl/), PHM Society (https://www.phmsociety.org/journal)]
+Observaciones del análisis inicial de los sitios, antes de escribir los spiders. Pueden haber cambiado.
 
-- nombre: Mauricio Cerda Villablanca
-  unidad: DCC / IDIA (Profesor Asociado)
-  ficha_dcc: https://dcc.uchile.cl/nosotros/academico/mauricio-cerda/   # secciones: Títulos y Grados, Docencia, Memorias y Tesis, Proyectos de Investigación, Publicaciones
-  linkedin: https://www.linkedin.com/in/mauricio-cerda-villablanca-532b35178/
-  grados: [Doctor Université Nancy 2 (2011), Ing. Civil en Computación U. de Chile (2007), Licenciado U. de Chile (2005)]
-  cursos_ucursos: [http://www.u-cursos.cl/ingenieria/CC5205/, http://www.u-cursos.cl/ingenieria/CC5509/, http://www.u-cursos.cl/ingenieria/CC66Q/]
-  nota: área informática médica y biomedicina. Dicta cursos en Medicina y guía muchas tesis aplicadas a salud
-```
-
-### 10.3 Estrategia de extracción sugerida
-
-1. **Lista de académicos:** cuerpo académico FCFM más IDIA → `PERSONA`/`ACADEMICO` + `PERFIL_EXTERNO(fcfm)`. Para el DCC, las fichas `dcc.uchile.cl/nosotros/academico/{slug}/` llenan directamente `FORMACION`, `DICTACION` y `TESIS`. Hay que revisar si los demás departamentos tienen fichas equivalentes.
-2. **Identificadores:** buscar el ORCID (sitio personal → ORCID search API) y luego el ID de autor en OpenAlex.
-3. **Publicaciones:** usar OpenAlex como fuente principal y deduplicar por DOI. Completar con DBLP, ADS y ACL según el área. Clasificar con cuartiles SJR y ranking CORE.
-4. **Proyectos:** usar el CSV de ANID y buscar por nombre del IR. Completar con los proyectos que figuran en el CV y en el portafolio.
-5. **Tesis:** cosechar `repositorio.uchile.cl` vía OAI-PMH y hacer match del campo "profesor guía" con `PERSONA`.
-6. **Sitios personales y CVs:** usar un extractor con LLM que reciba el HTML o PDF y devuelva JSON según este esquema, con `confianza` y validación humana.
-7. **Cursos:** pedir a DAII una exportación desde U-Campus, porque no son públicos de forma estructurada.
+- **Bravo-Marquez:** sitio con CV web y PDF; muchos perfiles externos (ORCID, DBLP, Scopus, WoS, ACL, GitHub).
+- **Toro:** sitio con secciones Papers, Students, Projects y Teaching; los PDFs del grupo PLEIAD siguen el patrón `{anio}/{autor}-{venue}{anio}.pdf`.
+- **Ruiz del Solar:** sitio antiguo y con poca información; hay que completarlo con ORCID, OpenAlex y portafolio.
+- **López Moncada:** el sitio responde 429 si se piden muchas páginas seguidas; hace falta limitar la tasa.
+- **Silva:** el CV es un PDF de ~2019 con formación, proyectos con código Fondecyt y rol, distinciones y publicaciones; hay que contrastarlo con ORCID y OpenAlex.
+- **Orchard:** sitio WordPress; el contenido también sale en JSON desde `/wp-json/wp/v2/pages`, que es más fácil que parsear el HTML.
+- **Cerda:** la ficha del DCC trae títulos y grados, docencia, memorias y tesis, proyectos y publicaciones. Dicta cursos en Medicina y guía tesis aplicadas a salud.

@@ -4,13 +4,18 @@ Guía para agentes (y humanos) que trabajan en este repo. Léela entera antes de
 
 ## Qué es
 
-Pipeline de datos para el dashboard de la DAII (FCFM, U. de Chile). Usa **scrapers custom en código**, no
+Pipeline de datos para el dashboard de la DAII (Dirección Académica, de Investigación e Innovación) de la FCFM
+(Facultad de Ciencias Físicas y Matemáticas), U. de Chile. Usa **scrapers custom en código**, no
 extracción con LLM en cada corrida: las páginas cambian poco y un parser determinista es barato, testeable y auditable.
-El modelo conceptual está en [docs/modelo_datos.md](docs/modelo_datos.md).
+
+El modelo conceptual está en [docs/modelo_datos.md](docs/modelo_datos.md). Es el modelo objetivo: lo que gold
+implementa hoy está en `src/daii/gold/models.py`, y si difieren, manda el código.
 
 ## Comandos
 
-`make help` lista atajos comunes (`make install`, `make check`, `make run`, `make crawl SPIDER=… PERSONA=…`).
+`make help` lista los atajos (`make install`, `make check`, `make run`, `make crawl SPIDER=… PERSONA=…`).
+`make check` corre lint, tipos y tests, pero **no** pre-commit: antes de subir cambios corre también
+`uv run pre-commit run --all-files` (ver "Flujo de cambios y revisión").
 
 ```bash
 uv sync                                   # instalar
@@ -27,6 +32,20 @@ uv run daii serve                         # deployment programado (cron) en Pref
 uv run daii explorar                      # explorador local (Streamlit) de bronze, silver y gold: http://localhost:8501
 ```
 
+Pasos sueltos del pipeline, para trabajar con datos ya recopilados:
+
+```bash
+uv run daii silver                        # prepara un candidato de silver desde bronze e imprime su build_id
+uv run daii gold [--build-id <build_id>]  # publica un candidato en gold
+uv run daii versions                      # lista las versiones de datos (manifiestos)
+uv run daii diff <anterior> <posterior>   # compara dos versiones publicadas
+uv run daii aceptar <spider> <run_id>     # acepta un run en warn que revisaste a mano (caída legítima)
+uv run daii logs [--nivel WARNING]        # consulta data/logs.sqlite
+```
+
+Variables de entorno (en `.env`, ver `.env.example`): `DAII_DATA` (reemplaza a `data/`), `OPENALEX_API_KEY`
+(opcional), `LOG_LEVEL` (por defecto `INFO`) y las de alertas por correo (ver "Observabilidad").
+
 ## Arquitectura (medallion, por capas)
 
 ```
@@ -34,37 +53,44 @@ config/academicos.yaml  ──semillas──▶  src/daii/bronze/      Scrapy (+
                                         src/daii/quality/  checks por run → quality.json + email si falla
                                         src/daii/silver/   Polars: normaliza/deduplica → data/versions/<build_id>/silver/
                                         src/daii/gold/     SQLModel + Alembic → data/gold/daii.sqlite
-                                        src/daii/flows/    Prefect: orquesta todo
-                                        src/daii/explorar/ Streamlit: explorador local, solo lee data/
+                                        src/daii/flows/    Prefect: el flow que encadena las cuatro capas anteriores
+                                        src/daii/explorar/ Streamlit: explorador local, lee data/
 ```
 
 - **bronze** = lo que dice la fuente, casi sin tocar. Cada run guarda `items.jsonl`, `pages/` (HTML/PDF gzip
   original), `pages.jsonl` (índice), `stats.json` (stats Scrapy) y `quality.json`.
 - **silver** usa, por spider, el **último run `ok`** de quality (`warn` y `fail` no se publican). Si un scraper se
-  rompe, el dashboard sigue mostrando los últimos datos buenos; el email dice qué run se está usando.
-- **gold** se construye desde una versión de silver. Se reutiliza el snapshot de gold de un build publicado si su esquema sigue vigente.
-  No editar la SQLite a mano. El esquema lo
-  crean las migraciones de Alembic (`src/daii/gold/migrations/`): al cambiar `gold/models.py`, correr
-  `make migration MSG="..."`, revisar el archivo generado y commitearlo (un test exige que coincidan).
+  rompe, el dashboard sigue mostrando los últimos datos buenos; el email dice qué run se está usando. Si un `warn`
+  es una caída legítima, revísalo y acéptalo con `uv run daii aceptar <spider> <run_id>`.
+- **gold** se construye desde una versión de silver.
+  - Se reutiliza el snapshot de gold de un build publicado si su esquema sigue vigente.
+  - No editar la SQLite a mano.
+  - El esquema lo crean las migraciones de Alembic (`src/daii/gold/migrations/`). Al cambiar `gold/models.py`, correr
+    `make migration MSG="..."`, revisar el archivo generado y commitearlo (un test exige que coincidan).
 - **Trazabilidad:** toda fila de gold tiene filas en `evidencia` que apuntan a `itembronze`, cuyo id es la línea `n`
-  de `bronze/<spider>/<run_id>/items.jsonl`. Si la fila fusiona fuentes, también se registra de qué ítem salió cada
-  campo. Una tabla o fusión nueva en gold debe generar su evidencia con `_evidencia()` (`gold/load.py`); un test verifica que no queden
-  filas sin evidencia.
+  de `bronze/<spider>/<run_id>/items.jsonl`.
+  - Si la fila fusiona fuentes, también se registra de qué ítem salió cada campo.
+  - Una tabla o fusión nueva en gold debe generar su evidencia con `_evidencia()` (`gold/load.py`). Un test verifica
+    que no queden filas sin evidencia.
 - **Deduplicación:** toda heurística de "esto es el mismo registro" vive en `src/daii/silver/dedup.py` (nunca en
-  `transform.py`, `gold/load.py` ni en un spider), con su caso real en `tests/test_dedup.py`: uno que fusione y uno
-  que no. Cada unión hecha por una heurística deja una arista en la tabla gold `fusion` (regla y similitud) para
-  auditarla. Las uniones difusas dudosas quedan como candidatos (`candidato_fusion`); un candidato o una fusión equivocada se
-  decide en `config/fusiones_revisadas.yaml` (`fusionar`/`separar`), no con una excepción en el código. Una regla nueva usa un código de `REGLAS_FUSION` con nombre en `config/catalogos.yaml`. **Todo cambio
-  a la deduplicación se documenta en la sección "Deduplicación" del README en el mismo cambio**; sin eso no está
-  terminado.
+  `transform.py`, `gold/load.py` ni en un spider).
+  - Cada heurística tiene su caso real en `tests/test_dedup.py`: uno que fusione y uno que no.
+  - Cada unión hecha por una heurística deja una arista en la tabla gold `fusion` (regla y similitud) para auditarla.
+  - Las uniones difusas dudosas quedan como candidatos (`candidato_fusion`). Un candidato o una fusión equivocada se
+    decide en `config/fusiones_revisadas.yaml` (`fusionar`/`separar`), no con una excepción en el código.
+  - Una regla nueva usa un código de `REGLAS_FUSION` con nombre en `config/catalogos.yaml`.
+  - **Todo cambio a la deduplicación se documenta en la sección "Deduplicación" del README en el mismo cambio**; sin
+    eso no está terminado.
 - **Nombres legibles:** gold guarda códigos (`DII`, `revista`, `fondecyt`…) y la tabla `catalogo` trae su nombre
-  desde `config/catalogos.yaml`. Para renombrar algo se edita ese archivo, nunca la SQLite, y el cambio se ve en la
-  próxima publicación. Al agregar un código a un vocabulario cerrado hay que agregarle nombre: `tests/test_catalogos.py`
-  falla si falta (no cubre las métricas de OpenAlex, cuyos nombres pone la API). En el explorador, los códigos se muestran con `datos.nombre()` (SQL) o `datos.catalogo()`.
-- Las capas solo dependen hacia atrás (gold lee silver, silver lee bronze). Nunca al revés.
-- `explorar/` lee las tres capas y permite editar `config/fuentes_personalizadas.yaml` desde el modo Pipeline.
-  Nunca escribe en `data/` y nada del pipeline lo importa. Su
-  diseño (identidad FCFM, estados, gráficos) está en `DESIGN.md` y el producto en `PRODUCT.md`.
+  desde `config/catalogos.yaml`.
+  - Para renombrar algo se edita ese archivo, nunca la SQLite. El cambio se ve en la próxima publicación.
+  - Al agregar un código a un vocabulario cerrado hay que agregarle nombre: `tests/test_catalogos.py` falla si falta
+    (no cubre las métricas de OpenAlex, cuyos nombres pone la API).
+  - En el explorador, los códigos se muestran con `datos.nombre()` (SQL) o `datos.catalogo()`.
+- Cada capa solo lee de la anterior: gold lee silver y silver lee bronze. Nunca al revés.
+- `explorar/` lee las tres capas, nada del pipeline lo importa y nunca escribe en `data/`. Su única escritura es
+  `config/fuentes_personalizadas.yaml`, desde el modo Pipeline. Su diseño (identidad FCFM, estados, gráficos) está en
+  `DESIGN.md` y el producto en `PRODUCT.md`.
 
 ## Prioridad de fuentes
 
@@ -74,19 +100,26 @@ Una sola, para todos, en `NIVELES` de `src/daii/config.py` (no hay orden por per
 3. si no tiene ninguna de las anteriores, el resto (`orcid`, `ucurriculum`, `dblp`, `openalex`, `anid`).
 
 La misma regla decide qué fuentes están **activas por defecto**: solo el nivel más prioritario que la persona tenga.
+Por ejemplo, quien tiene sitio personal y ORCID solo corre su sitio; quien tiene portafolio y ORCID, solo el
+portafolio; quien solo tiene ORCID, corre `orcid` y `openalex`.
+
 `config/fuentes_personalizadas.yaml` (`<slug>: [spiders]`, solo excepciones; no copiar ahí el valor por defecto) la
 reemplaza para esa persona. Un spider nuevo se agrega a `NIVELES`; si no está,
 queda al final y solo se activa por defecto cuando es lo único que la persona tiene.
 
 ## Cómo escribir un spider
 
-Hay dos clases:
+Hay tres tipos:
 
-1. **Plataforma** (`spiders/orcid.py`, `openalex.py`, `dblp.py`, `ucurriculum.py`): un spider para *todos*
-   los académicos que tengan ese perfil en `config/academicos.yaml` y la fuente activa (por defecto según la
-   prioridad de arriba, o su excepción en `config/fuentes_personalizadas.yaml`). Usar la API oficial cuando exista.
-2. **Sitio personal** (`spiders/sites/<slug>.py`): uno por académico/a. Cubre su sitio, sus subpáginas
+1. **Plataforma** (`spiders/orcid.py`, `openalex.py`, `dblp.py`): consulta una API o un endpoint público. Usar la API
+   oficial cuando exista.
+2. **Institucional** (`spiders/ucurriculum.py`, `portafolio.py`, `anid.py`, `cmm.py`, `cr2.py`): lee la ficha de cada
+   persona en el sitio de una institución.
+3. **Sitio personal** (`spiders/sites/<slug>.py`): uno por académico/a. Cubre su sitio, sus subpáginas
    y su CV.
+
+Los tipos 1 y 2 son un spider para *todos* los académicos que tengan ese perfil en `config/academicos.yaml` y la
+fuente activa (por defecto según la prioridad de arriba, o su excepción en `config/fuentes_personalizadas.yaml`).
 
 Reglas:
 
@@ -101,7 +134,9 @@ Reglas:
   cuando sea obvio, separar campos (título/venue/año). Lo demás va en silver.
 - Declarar `expect = {"tipo": mínimo}` con los mínimos que una corrida sana debe traer (con margen, por ejemplo
   ~50% de lo que hay hoy). Es la alarma principal cuando un sitio cambia de estructura.
-- Usar Playwright (`meta={"playwright": True}`) solo si hace falta JS o un desafío anti-bot (p. ej. DBLP/Anubis).
+- Usar Playwright (`meta={"playwright": True}`) solo si hace falta JS: hoy, `portafolio` (una SPA). Ante un desafío
+  anti-bot, buscar la API oficial: DBLP bloquea navegadores headless con Anubis, así que `dblp.py` consulta su
+  endpoint SPARQL.
 - Logs con `daii.log.logger` y un `evento` (ver "Logs"), nunca `self.logger` ni `print`. Si el problema debe alertar,
   además sumar una stat que `quality` lea (p. ej. `daii/page_error`): los logs no cambian el estado del run.
 - PDFs: el `Response` no es texto. Usar `pypdf` sobre `response.body`.
@@ -130,9 +165,10 @@ Reglas:
 ## Observabilidad
 
 - Cada flow y task es visible en la UI de Prefect (`uv run prefect server start` → http://127.0.0.1:4200).
-- `quality` evalúa cada run: `fail` si el spider no terminó bien, si no trajo ítems o si no alcanzó `expect`;
-  `warn` si cayó >50% respecto al run ok anterior (por tipo y por persona+tipo), si hubo ítems inválidos, excepciones
-  en parsers, páginas propias que no bajaron o pestañas incompletas (los links relacionados caídos no alertan).
+- `quality` evalúa cada run:
+  - `fail`: el spider no terminó bien, no trajo ítems o no alcanzó `expect`.
+  - `warn`: cayó >50% respecto al run `ok` anterior (por tipo y por persona+tipo), hubo ítems inválidos, excepciones
+    en parsers, páginas propias que no bajaron o pestañas incompletas (los links relacionados caídos no alertan).
 - Al final del flow se manda **un email** con la tabla de problemas (si hubo). Variables: `SMTP_HOST`,
   `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `ALERT_FROM`, `ALERT_TO` (ver `.env.example`). Sin SMTP
   configurado solo se loguea.
@@ -161,8 +197,9 @@ logger.bind(evento="pagina_fallida", persona=slug, url=url).error(f"página prop
 
 ## Convenciones
 
-- Python 3.14 (parche exacto en `.python-version`, nunca 3.15), `uv`, `ruff` (line-length 120), `ty`. Polars, no pandas. Al cambiar la versión de Python o las dependencias, correr `uv lock` y commitear `uv.lock`:
-  el CI usa `uv sync --locked`. Ver "Python y dependencias" en el README.
+- Python 3.14 (parche exacto en `.python-version`, nunca 3.15), `uv`, `ruff` (line-length 120), `ty`. Polars, no pandas.
+- Al cambiar la versión de Python o las dependencias, correr `uv lock` y commitear `uv.lock`: el CI usa
+  `uv sync --locked`. Ver "Python y dependencias" en el README.
 - Identificadores estables: `slug` de persona (config), DOI, ORCID, código de proyecto.
 - Código y nombres de dominio en español (como el modelo de datos). Nombres técnicos en inglés cuando son de librería.
 - `data/` no se versiona.
@@ -170,30 +207,30 @@ logger.bind(evento="pagina_fallida", persona=slug, url=url).error(f"página prop
 
 ## Skills del repositorio
 
-Codex descubre las seis skills de Ponytail en [`.agents/skills/`](.agents/skills), disponibles desde cada worktree
-que contenga estos archivos. La copia parte de [Ponytail v5.3.3](https://github.com/DietrichGebert/ponytail/releases/tag/v5.3.3)
-y conserva su [licencia MIT](.agents/skills/LICENSE-ponytail). Invocar `$ponytail` para implementar,
-`$ponytail-review` para revisar un cambio y `$ponytail-audit` para una auditoría. `$ponytail-help` lista las demás.
-La ayuda y la invocación están adaptadas a las skills locales de Codex. Las reglas de este archivo siguen aplicando.
+Las seis skills de Ponytail están en [`.agents/skills/`](.agents/skills) (copia de
+[Ponytail v5.3.3](https://github.com/DietrichGebert/ponytail/releases/tag/v5.3.3), con su
+[licencia MIT](.agents/skills/LICENSE-ponytail)), disponibles desde cada worktree. Invoca `$ponytail` para implementar,
+`$ponytail-review` para revisar un cambio y `$ponytail-audit` para una auditoría; `$ponytail-help` lista las demás.
+Las reglas de este archivo siguen aplicando.
 
 ## Flujo de cambios y revisión
 
-1. **Aislar el trabajo.** Usar un worktree por tarea y una rama propia. Si el entorno ya entregó un worktree para
-   la tarea, reutilizarlo y crear una rama allí si está en detached HEAD. Para crear uno nuevo desde la base acordada,
-   hacerlo siempre dentro de `.worktrees/` en la carpeta principal del proyecto. El `.gitignore` de esa carpeta
-   debe incluir `/.worktrees/`. Desde la carpeta principal, después de `git fetch origin`, por ejemplo:
-   `git worktree add -b feat/mi-cambio .worktrees/mi-cambio origin/main`. Ejecutar los comandos desde ese worktree.
-   Para corridas locales, usar su directorio `data/` o un `DAII_DATA` propio del worktree.
+1. **Aislar el trabajo.** Un worktree por tarea, con su rama propia.
+   - Si el entorno ya entregó un worktree, reutilizarlo y crear una rama allí si está en detached HEAD.
+   - Para crear uno nuevo, hacerlo dentro de `.worktrees/` en la carpeta principal del proyecto (su `.gitignore` debe
+     incluir `/.worktrees/`). Desde esa carpeta, después de `git fetch origin`:
+     `git worktree add -b feat/mi-cambio .worktrees/mi-cambio origin/main`.
+   - Ejecutar los comandos desde el worktree. Para corridas locales, usar su directorio `data/` o un `DAII_DATA` propio.
 2. **Implementar por rondas.** Dividir el alcance en cambios coherentes. Para un bug o un comportamiento nuevo con
    lógica, aplicar TDD ligero: escribir o ajustar un caso de pytest, confirmar que falla por el motivo esperado,
    implementar lo mínimo y volver a correrlo. Usar fixtures y pruebas sin red. Para cambios triviales de texto o
    formato basta la comprobación correspondiente. Mantener los tests obligatorios de spiders y deduplicación.
 3. **Commitear por funcionalidad y hacer push.** Juntar cada cambio con sus tests, fixtures o documentación
    asociados en un commit verificable. Usar Conventional Commits en los commits y el título del PR.
-   Antes de subir, correr `uv run pre-commit run --all-files` y `make test`. Subir la rama de trabajo al remoto.
-   En cada commit intermedio, agregar `[skip ci]` en una línea del cuerpo, separada del título por una línea en blanco.
-   El push de una rama sin PR ya queda fuera del CI de este repo. Con un PR abierto, GitHub usa el marcador del
-   último commit para omitir el CI del PR. [Documentación de GitHub](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/skip-workflow-runs).
+   - Antes de subir, correr `uv run pre-commit run --all-files` y `make test`. Subir la rama de trabajo al remoto.
+   - En cada commit intermedio, agregar `[skip ci]` en una línea del cuerpo, separada del título por una línea en blanco.
+   - El push de una rama sin PR ya queda fuera del CI de este repo. Con un PR abierto, GitHub usa el marcador del
+     último commit para omitir el CI del PR. [Documentación de GitHub](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/skip-workflow-runs).
 4. **Revisar con Ponytail.** Revisar el diff de la rama subida contra su base con `$ponytail-review`. Hacer handoffs
    independientes y sin contexto previo por grupo de módulos afectado (núcleo bronze, spiders de plataforma,
    spiders de sitios, quality/silver/gold/flows). Entregar al revisor la base, el commit y los archivos a revisar.
@@ -203,6 +240,6 @@ La ayuda y la invocación están adaptadas a las skills locales de Codex. Las re
 6. **Abrir el PR.** Cuando el cambio esté listo para integrar, subir un último commit sin marcador de omisión.
    Usar la [plantilla de GitHub](.github/pull_request_template.md) e incluir el resultado de la revisión y las
    comprobaciones ejecutadas. Si ya existe un PR en borrador, marcarlo como listo para revisión.
-7. **Esperar el CI cuando el cambio esté listo para integrar.** Durante las rondas intermedias, continuar el
-   trabajo sin esperar el CI. Antes de un merge solicitado, confirmar que el CI del último commit pasó, revisar
-   el diff final y quitar cualquier marcador de omisión del mensaje de squash para que corra el CI de `main`.
+7. **Integrar.** Durante las rondas intermedias no esperes el CI. Antes de un merge solicitado, confirma que el CI del
+   último commit pasó, revisa el diff final y quita el marcador de omisión del mensaje de squash para que corra el CI
+   de `main`.

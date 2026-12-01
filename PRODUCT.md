@@ -3,27 +3,30 @@
 App local (Streamlit) para explorar los datos del pipeline DAII (FCFM, U. de Chile) en sus tres capas:
 bronze (lo que dijo cada fuente), silver (normalizado) y gold (la SQLite publicada).
 
+Se abre con `uv run daii explorar` (o `make explorar`) en <http://localhost:8501>. Parte en el modo DAII; el selector
+«Modo» de la barra lateral cambia a Pipeline.
+
 ## Audiencias y modos
 
 | Modo | Quién | Qué necesita | Ve |
 |---|---|---|---|
-| **DAII** | Personal de la Dirección Académica, de Investigación e Innovación; no técnico | Consultar a un/a académico/a y la producción de la facultad, con confianza en el dato | Solo gold, contacto visible |
+| **DAII** | Personal de la Dirección Académica, de Investigación e Innovación; no técnico | Consultar a un/a académico/a y la producción de la facultad, con confianza en el dato | Solo los datos publicados (gold), con el contacto de cada académico visible. Las páginas de Pipeline le piden cambiar de modo |
 | **Pipeline** | Equipo de datos que mantiene los scrapers | Configurar las fuentes por académico, verificar su salud y rastrear el origen de los datos | Las tres capas, configuración de fuentes, salud de runs, versiones/diff, logs |
 
 ## Tareas principales
 
-1. Encontrar a un académico y ver todo lo que sabemos de él/ella, por tipo de dato.
+1. Encontrar a un/a académico/a y ver todo lo que sabemos de esa persona, por tipo de dato.
 2. (Pipeline) Rastrear una fila hasta su origen: gold → silver → ítem bronze (spider, run, URL).
-3. Ver agregados por tipo y capa: cobertura por fuente, producción en el tiempo, calidad de campos, embudo de capas.
+3. Ver resúmenes por tipo y capa: producción en el tiempo; en modo Pipeline, además cobertura por fuente, calidad de campos y filas por capa.
 4. (Pipeline) Saber qué spider falló, desde cuándo, y qué run alimenta lo publicado.
 5. (Pipeline) Comparar dos versiones publicadas y leer los logs de un run.
 6. Entender el modelo de datos: tablas gold y sus relaciones (ambos modos); contrato bronze y esquema silver (Pipeline).
-   Se genera desde el código, así que no se desactualiza.
+   Se genera desde el código (modelos gold y bronze, parquet de silver), así que sigue al pipeline.
 
 ## Tono y principios
 
 - Español, vocabulario del modelo de datos (`docs/modelo_datos.md`): académico, publicación, tesis, dictación, run.
-- Herramienta institucional sobria: la identidad FCFM se nota en detalles precisos, no en decoración.
+- Herramienta institucional sobria: usa los colores y las tipografías de la FCFM (ver `DESIGN.md`), sin adornos.
 - Honesta con el dato: mostrar de qué fuente y versión viene cada cifra; los vacíos se ven, no se esconden.
 - La app nunca modifica `data/`. El editor de fuentes guarda en `config/fuentes_personalizadas.yaml`.
 

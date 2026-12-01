@@ -6,13 +6,18 @@
 
 <!-- Resume los cambios por funcionalidad. Indica si hay migraciones, nuevos datos o cambios de configuración. -->
 
+- [ ] Si toqué la deduplicación (`src/daii/silver/dedup.py`), actualicé la sección «Deduplicación» del README y agregué el caso que fusiona y el que no a `tests/test_dedup.py`.
+
 ## Verificación
 
-<!-- Indica los comandos que corriste y sus resultados. Anota cualquier comprobación pendiente y por qué. -->
+<!-- Marca lo que corriste y pega el resultado. Anota cualquier comprobación pendiente y por qué. -->
+
+- [ ] `uv run pre-commit run --all-files`
+- [ ] `make test`
 
 ## Revisión con Ponytail
 
-<!-- Resume los hallazgos y su resolución. Si aplica, indica qué se revisó y si la revisión fue independiente. -->
+<!-- Resume los hallazgos y su resolución. Indica qué módulos se revisaron y si la revisión fue independiente (sin contexto previo). Si no lo fue, di por qué. -->
 
 ## Publicación
 
