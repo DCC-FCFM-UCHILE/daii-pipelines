@@ -14,7 +14,7 @@ Con `uv` instalado, ejecuta estos comandos desde la raíz del repositorio.
 ```bash
 uv sync
 uv run playwright install chromium
-uv run daii run        # ejecuta todos los spiders y publica data/gold/daii.sqlite
+uv run daii run        # ejecuta las fuentes activas y publica data/gold/daii.sqlite
 uv run daii explorar
 ```
 
@@ -40,7 +40,7 @@ con `make help`.
 
 `uv run prefect server start` abre la interfaz de Prefect en <http://127.0.0.1:4200>.
 `uv run daii serve --cron "0 6 * * 1"` inicia el servicio programado para los lunes a las 06:00.
-Comprueba en Prefect la zona horaria del despliegue.
+El cron se crea sin zona horaria, así que Prefect lo interpreta en UTC.
 
 ## Python y dependencias
 
@@ -139,7 +139,8 @@ artículos añadidos pueden pasar la comparación. Siguen aplicando las reglas d
 | área | nombre igual o difuso |
 | link | misma persona, página de origen y URL canónica de destino |
 | página | misma persona y URL canónica |
-| métrica, producto | se agrupan las filas idénticas salvo por su procedencia |
+| métrica | se agrupan las filas idénticas salvo por su procedencia |
+| producto | mismo nombre normalizado, también entre personas (lo fusiona gold y no deja registro en `fusion`) |
 
 **Auditoría:** cada unión hecha por una heurística queda en la tabla gold `fusion` (`tabla`, `fila_id`, `item_a`,
 `item_b`, `regla`, `similitud`). Las uniones por clave idéntica no dejan registro: ya se ven en `evidencia`. Se revisan
@@ -213,10 +214,12 @@ exitosa la incluya y se publique el resultado.
 
 1. Agrega la entrada en `config/academicos.yaml` con `slug`, `nombre`, `unidad` y los perfiles disponibles.
    Los spiders de plataforma consultan los perfiles que les corresponden según la tabla, y las fuentes activas
-   salen de la regla de prioridad de [Fuentes](#fuentes) mientras no agregues una excepción.
+   salen de la regla de prioridad de [Fuentes](#fuentes) mientras no agregues una excepción. Si usas una `unidad`
+   nueva, agrégale nombre en `config/catalogos.yaml`.
 2. Para cubrir un sitio personal, crea el módulo en `src/daii/bronze/spiders/sites/` y su prueba según
    [`AGENTS.md`](AGENTS.md). Para `marcos-orchard`, por ejemplo, el archivo es `marcos_orchard.py` y
-   el spider se llama `sitio_marcos_orchard`.
+   el spider se llama `sitio_marcos_orchard`. El spider lee la URL de `perfiles.sitio` y su nombre debe ser
+   `sitio_<slug con guiones bajos>`: con otro nombre la fuente queda inactiva sin error.
 
 ## Observabilidad
 
@@ -230,14 +233,14 @@ exitosa la incluya y se publique el resultado.
   propias, quedaron pestañas incompletas o la cantidad cayó más del 50 % respecto de la última corrida `ok`.
   Para comparar cantidades se necesitan al menos cinco ítems del tipo en la corrida anterior. Por persona, la
   comparación omite los links, las páginas, las personas retiradas de la configuración y las caídas ya detectadas
-  en el total. Si el spider omitió personas por su configuración de fuentes, los mínimos de `expect` se ajustan a la
-  proporción de personas solicitadas. Los errores al descargar links relacionados quedan fuera de las alertas.
+  en el total. Si el spider omitió personas por su configuración de fuentes, los mínimos de `expect` y la
+  comparación con la corrida anterior se ajustan a la proporción de personas solicitadas. Los errores al descargar links relacionados quedan fuera de las alertas.
 - **Qué se publica.** Silver usa la última corrida `ok` disponible de cada spider. Si confirmas que una caída
   marcada como `warn` es legítima, ejecuta `uv run daii aceptar <spider> <run_id>` y vuelve a preparar y publicar
   la versión. La tabla `scraperun` registra el último estado evaluado y la corrida usada para esa publicación.
 - **Estado en Prefect y correo.** El flow puede publicar Gold y terminar en `Failed` si algún spider queda en
   `fail`. Con SMTP configurado, envía un resumen de los spiders con alertas y de las corridas en uso. Si el
-  pipeline se interrumpe antes de publicar, envía un aviso de error. Configura las variables `SMTP_*` y `ALERT_*`
+  pipeline falla, envía un aviso de error. Configura las variables `SMTP_*` y `ALERT_*`
   en `.env`.
 
 ## Versiones de datos
