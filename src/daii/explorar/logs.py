@@ -8,6 +8,7 @@ import streamlit as st
 from daii.explorar import datos, ui
 from daii.log import NIVELES
 
+LIMITE = 2000  # tope de `datos.logs`
 NIVEL_BADGE = {
     "WARNING": ("orange", ":material/warning:"),
     "ERROR": ("red", ":material/error:"),
@@ -18,11 +19,21 @@ NIVEL_BADGE = {
 def pagina() -> None:
     st.title("Logs")
     if not datos.logs_db().exists():
-        st.info("Todavía no hay logs: `data/logs.sqlite` se crea al correr `make run`.", icon=":material/receipt_long:")
+        st.info(
+            "Todavía no hay logs. Registran lo que hizo cada spider y el pipeline; `data/logs.sqlite` se crea al "
+            "correr `make run`.",
+            icon=":material/receipt_long:",
+        )
         return
     nombres = datos.nombres()
     fila1 = st.columns(3)
-    nivel = fila1[0].selectbox("Nivel mínimo", NIVELES, index=NIVELES.index("INFO"), key="log_nivel")
+    nivel = fila1[0].selectbox(
+        "Nivel mínimo",
+        NIVELES,
+        index=NIVELES.index("INFO"),
+        key="log_nivel",
+        help="Muestra este nivel y los más graves. De menor a mayor: " + ", ".join(NIVELES) + ".",
+    )
     spider = fila1[1].selectbox(
         "Spider", datos.valores_log("spider"), index=None, placeholder="Todos", key="log_spider"
     )
@@ -36,12 +47,19 @@ def pagina() -> None:
     )
     fila2 = st.columns(3)
     evento = fila2[0].selectbox(
-        "Evento", datos.valores_log("evento"), index=None, placeholder="Todos", key="log_evento"
+        "Evento",
+        datos.valores_log("evento"),
+        index=None,
+        placeholder="Todos",
+        key="log_evento",
+        help="Código que describe qué pasó, por ejemplo `pagina_fallida` o `run_evaluado`.",
     )
     run_id = fila2[1].selectbox(
         "Run", datos.valores_log("run_id")[::-1], index=None, placeholder="Todos", key="log_run"
     )
-    desde = fila2[2].date_input("Desde", value=None, key="log_desde", format="YYYY-MM-DD")
+    desde = fila2[2].date_input(
+        "Desde", value=None, key="log_desde", format="YYYY-MM-DD", help="Fecha en UTC, con formato año-mes-día."
+    )
     df = datos.logs(
         nivel=nivel,
         spider=spider,
@@ -49,9 +67,13 @@ def pagina() -> None:
         persona=persona,
         evento=evento,
         desde=desde.isoformat() if desde else None,
+        limite=LIMITE,
     )
     if df.is_empty():
-        st.caption("Ningún registro con esos filtros.")
+        st.info(
+            "Ningún registro con esos filtros. Prueba bajando el nivel mínimo o quitando algún filtro.",
+            icon=":material/filter_alt_off:",
+        )
         return
     with st.container(horizontal=True):
         for n, cantidad in (
@@ -62,7 +84,17 @@ def pagina() -> None:
         ):
             color, icono = NIVEL_BADGE.get(n, ("gray", ":material/info:"))
             st.badge(f"{cantidad} {n}", icon=icono, color=color)  # ty: ignore[invalid-argument-type]
-    st.caption(f"{df.height} registros, del más reciente al más antiguo (máximo 2.000). Elige uno para ver su detalle.")
+    st.caption(
+        f"{ui.plural(df.height, 'registro', 'registros')}, del más reciente al más antiguo. "
+        "Elige uno para ver su detalle."
+    )
+    if df.height >= LIMITE:
+        st.warning(
+            f"Se muestran solo los {LIMITE:,} registros más recientes; puede haber más. Acota con los filtros.".replace(
+                ",", "."
+            ),
+            icon=":material/filter_list:",
+        )
     vista = df.with_row_index("n").select(
         "n",
         pl.col("ts").str.slice(0, 19).str.replace("T", " ").alias("hora (UTC)"),
@@ -83,12 +115,14 @@ def pagina() -> None:
     )
     if fila:
         registro = df.row(fila["n"], named=True)
-        st.subheader(registro["evento"] or "log")
+        st.subheader(registro["evento"] or "Sin evento")
         st.write(registro["mensaje"])
         contexto = {k: registro[k] for k in ("run_id", "build_id", "flow_run_id", "url") if registro.get(k)}
         if registro.get("extra"):
             contexto |= json.loads(registro["extra"])
         if contexto:
+            st.markdown("**Contexto**")
             st.json(contexto)
         if registro.get("excepcion"):
+            st.markdown("**Error técnico**")
             st.code(registro["excepcion"], language="python")

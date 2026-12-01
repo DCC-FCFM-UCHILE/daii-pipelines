@@ -1,8 +1,9 @@
 # Nombres legibles de las categorías fijas de gold: `<tabla>.<columna>` → código → nombre.
 # Los datos guardan el código; lo que se muestra sale de aquí (gold lo publica en la tabla `catalogo`).
-# Editar un nombre aquí cambia lo que se ve en todas partes desde la próxima publicación (`daii silver && daii gold`).
-# Un test exige nombre para todo código que fija el pipeline (vocabularios cerrados, unidades, spiders y plataformas
-# de los diccionarios de los spiders). Los sitios personales (`sitio_<slug>`) no se listan: gold los nombra
+# Editar un nombre aquí cambia lo que se ve en todas partes desde la próxima publicación
+# (`uv run daii silver && uv run daii gold`).
+# Al agregar un código nuevo (vocabularios cerrados, unidades, spiders y plataformas) hay que darle nombre aquí:
+# el test tests/test_catalogos.py falla si falta. Los sitios personales (`sitio_<slug>`) no se listan: gold los nombra
 # "Sitio personal de <nombre>" desde academicos.yaml.
 
 academico.unidad:

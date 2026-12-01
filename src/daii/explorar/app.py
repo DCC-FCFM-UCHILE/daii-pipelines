@@ -2,7 +2,19 @@
 
 import streamlit as st
 
-from daii.explorar import academicos, agregados, conciliacion, datos, fuentes, fusiones, logs, modelo, runs, versiones
+from daii.explorar import (
+    academicos,
+    agregados,
+    conciliacion,
+    datos,
+    fuentes,
+    fusiones,
+    logs,
+    modelo,
+    runs,
+    ui,
+    versiones,
+)
 
 st.set_page_config(page_title="Explorador DAII", page_icon=":material/school:", layout="wide")
 
@@ -15,7 +27,10 @@ with st.sidebar:
         required=True,
         key="modo",
         bind="query-params",  # ?modo=Pipeline: los links a una vista conservan el modo
-        help="DAII muestra los datos publicados. Pipeline agrega bronze, silver y la configuración de fuentes.",
+        help=(
+            "DAII muestra los datos publicados. Pipeline agrega, para el equipo de datos, los datos de cada etapa "
+            "(bronze: lo que dijo cada fuente; silver: ya normalizado) y la configuración de fuentes."
+        ),
     )
 
 
@@ -26,7 +41,11 @@ def _pipeline(pagina):
         if st.session_state.get("modo") == "Pipeline":
             pagina()
             return
-        st.info("Cambia al modo Pipeline para abrir esta vista.", icon=":material/lock:")
+        st.info(
+            "Esta vista es del equipo de datos: muestra cómo se extraen y publican los datos. "
+            "Si eres parte del equipo, cambia al modo Pipeline.",
+            icon=":material/lock:",
+        )
         st.button("Cambiar a modo Pipeline", on_click=lambda: st.session_state.update(modo="Pipeline"))
 
     return vista
@@ -37,9 +56,9 @@ paginas = {
         st.Page(
             academicos.pagina, title="Académicos", icon=":material/person_search:", url_path="academicos", default=True
         ),
-        st.Page(agregados.pagina, title="Agregados", icon=":material/bar_chart:", url_path="agregados"),
+        st.Page(agregados.pagina, title="Resúmenes", icon=":material/bar_chart:", url_path="agregados"),
         st.Page(modelo.pagina, title="Modelo de datos", icon=":material/schema:", url_path="modelo"),
-        st.Page(conciliacion.pagina, title="Conciliación", icon=":material/merge:", url_path="conciliacion"),
+        st.Page(conciliacion.pagina, title="Combinación de fuentes", icon=":material/merge:", url_path="conciliacion"),
     ]
 }
 paginas["Pipeline"] = [
@@ -59,10 +78,11 @@ with st.sidebar:
         for pagina in lista:
             st.page_link(pagina)
     publicada = datos.release()
-    if publicada:
-        cuando = publicada["published_at"][:16].replace("T", " ")
-        st.caption(f"Versión publicada {publicada['build_id'][:15]}, {cuando} UTC")
+    if publicada and modo == "Pipeline":
+        st.caption(f"Versión publicada {publicada['build_id'][:15]}, {ui.fecha_iso(publicada['published_at'])}")
+    elif publicada:
+        st.caption(f"Datos publicados el {ui.fecha_iso(publicada['published_at'])}")
     elif datos.GOLD_DB.exists():
-        st.caption("Gold sin versión registrada: se publicó antes del versionado.")
+        st.caption("Datos publicados antes de que existiera el registro de versiones.")
 
 navegacion.run()

@@ -39,7 +39,7 @@ def test_pestania_incompleta_es_warn_con_detalle(tmp_path, monkeypatch):
     stats = {"finish_reason": "finished", "daii/page_error": 1, "daii/coverage/ana/docencia": "incompleta"}
     stats |= {"daii/coverage/ana/publicaciones": "completa"}
     res = checks.check("spi", _run(tmp_path, "20260101T000000Z", ["persona"], stats))
-    assert res["status"] == "warn" and "pestañas incompletas: ['ana/docencia']" in res["problems"]
+    assert res["status"] == "warn" and "pestañas incompletas: ana/docencia" in res["problems"]
 
 
 def test_caida_de_una_persona_alerta_aunque_el_total_no_caiga(tmp_path, monkeypatch):
@@ -53,7 +53,7 @@ def test_caida_de_una_persona_alerta_aunque_el_total_no_caiga(tmp_path, monkeypa
     second = _run(tmp_path, "20260102T000000Z", otros[:40] + [("ana", "link")] * 2 + [("beto", "link")] * 8, ok)
     res = checks.check("spi", second)
     assert res["status"] == "warn"
-    assert res["problems"] == ["beto/proyecto: cayó de 31 a 0 vs run 20260101T000000Z"]
+    assert res["problems"] == ["beto/proyecto: cayó de 31 a 0 ítems respecto del run 20260101T000000Z"]
 
     accepted = checks.aceptar("spi", second.name)
     assert accepted["status"] == "ok" and accepted["aceptado"]["problemas"] == res["problems"]
@@ -66,7 +66,7 @@ def test_caida_total_no_repite_una_linea_por_persona(tmp_path, monkeypatch):
     ok = {"finish_reason": "finished"}
     checks.check("spi", _run(tmp_path, "20260101T000000Z", [(p, "publicacion") for p in "abc" for _ in range(10)], ok))
     res = checks.check("spi", _run(tmp_path, "20260102T000000Z", [("a", "publicacion")], ok))
-    assert res["problems"] == ["publicacion: cayó de 30 a 1 vs run 20260101T000000Z"]
+    assert res["problems"] == ["publicacion: cayó de 30 a 1 ítems respecto del run 20260101T000000Z"]
 
 
 def test_calidad_compara_solo_personas_con_la_fuente_activa(tmp_path, monkeypatch):
@@ -80,4 +80,7 @@ def test_calidad_compara_solo_personas_con_la_fuente_activa(tmp_path, monkeypatc
     assert checks.check("spi", _run(tmp_path, "02", antes[:6], stats))["status"] == "ok"
     res = checks.check("spi", _run(tmp_path, "03", antes[:2], stats))
     assert res["status"] == "fail"
-    assert res["problems"] == ["publicacion: 2 < mínimo esperado 5", "publicacion: cayó de 6 a 2 vs run 02"]
+    assert res["problems"] == [
+        "publicacion: 2 ítems, se esperaban al menos 5",
+        "publicacion: cayó de 6 a 2 ítems respecto del run 02",
+    ]

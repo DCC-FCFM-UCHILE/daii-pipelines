@@ -76,7 +76,7 @@ def check(spider: str, run: Path) -> dict:
     if not stats:
         fails.append("sin stats.json: el proceso de Scrapy se cayó")
     elif stats.get("finish_reason") != "finished":
-        fails.append(f"finish_reason={stats.get('finish_reason')}")
+        fails.append(f"Scrapy no terminó con normalidad (finish_reason={stats.get('finish_reason')})")
     if not got:
         fails.append("0 ítems")
     omitidas = set(stats.get("daii/personas_omitidas", []))
@@ -85,23 +85,23 @@ def check(spider: str, run: Path) -> dict:
     for tipo, esperado in stats.get("expect", {}).items():
         minimo = round(esperado * cobertura)
         if got[tipo] < minimo:
-            fails.append(f"{tipo}: {got[tipo]} < mínimo esperado {minimo}")
+            fails.append(f"{tipo}: {got[tipo]} ítems, se esperaban al menos {minimo}")
 
     invalid = {k.rsplit("/", 1)[-1]: v for k, v in stats.items() if k.startswith("daii/invalid_item/")}
     if invalid:
-        warns.append(f"ítems inválidos descartados: {invalid}")
+        warns.append("ítems inválidos descartados: " + ", ".join(f"{k}={v}" for k, v in sorted(invalid.items())))
     # Solo errores accionables: parsers que lanzan excepción y páginas propias que no bajaron.
     # Los links relacionados caídos (daii/related_error) y los robots.txt de terceros no alertan.
     if exc := sum(v for k, v in stats.items() if k.startswith("spider_exceptions/")):
-        warns.append(f"{exc} excepciones en parsers")
+        warns.append(f"excepciones en parsers: {exc}")
     if perr := stats.get("daii/page_error"):
-        warns.append(f"{perr} páginas propias fallaron")
+        warns.append(f"páginas propias que fallaron: {perr}")
     if partial := sorted(
         k.removeprefix("daii/coverage/")
         for k, v in stats.items()
         if k.startswith("daii/coverage/") and v == "incompleta"
     ):
-        warns.append(f"pestañas incompletas: {partial}")
+        warns.append("pestañas incompletas: " + ", ".join(partial))
     if prev := last_good(spider, before=run):
         before_persona = counts_persona(prev)
         if omitidas:
@@ -110,7 +110,7 @@ def check(spider: str, run: Path) -> dict:
         for tipo, n in _por_tipo(before_persona).items():
             if n >= DROP_MIN_BASE and got[tipo] < n * (1 - DROP_WARN):
                 fallen.add(tipo)
-                warns.append(f"{tipo}: cayó de {n} a {got[tipo]} vs run {prev.name}")
+                warns.append(f"{tipo}: cayó de {n} a {got[tipo]} ítems respecto del run {prev.name}")
         # Una pestaña que no cargó para una sola persona se diluye en el total: se compara también por persona.
         # Se omiten los tipos que ya cayeron en total (una línea por persona taparía la causa) y quienes salieron
         # de config (si no, el spider quedaría en warn para siempre).
@@ -119,7 +119,7 @@ def check(spider: str, run: Path) -> dict:
             if tipo in SIN_ALARMA_PERSONA or tipo in fallen or persona not in current or n < DROP_MIN_BASE:
                 continue
             if (now := got_persona[persona, tipo]) < n * (1 - DROP_WARN):
-                warns.append(f"{persona}/{tipo}: cayó de {n} a {now} vs run {prev.name}")
+                warns.append(f"{persona}/{tipo}: cayó de {n} a {now} ítems respecto del run {prev.name}")
 
     result = {
         "spider": spider,

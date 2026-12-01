@@ -136,6 +136,20 @@ def test_diff_entre_versiones(data):
     assert any(e.label.startswith("area:") for e in at.expander)
 
 
+def test_plural_y_fecha_iso():
+    from daii.explorar import ui
+
+    assert ui.plural(1, "fila", "filas") == "1 fila" and ui.plural(2, "fila", "filas") == "2 filas"
+    assert ui.fecha_iso("2026-11-23T18:52:12+00:00") == "23/11/2026 18:52 UTC"
+    assert ui.fecha_iso("no es una fecha") == "no es una fecha"
+
+
+def test_persona_desconocida_avisa(data):
+    at = AppTest.from_function(_pagina, args=("academicos", "DAII", "zzz"), default_timeout=30).run()
+    assert not at.exception
+    assert any("zzz" in w.value for w in at.warning)
+
+
 def test_estados_vacios(tmp_path, monkeypatch):
     monkeypatch.setattr(datos, "GOLD_DB", tmp_path / "no.sqlite")
     monkeypatch.setattr(datos, "BRONZE", tmp_path / "bronze")

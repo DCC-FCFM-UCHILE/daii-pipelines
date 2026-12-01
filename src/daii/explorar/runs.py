@@ -17,13 +17,16 @@ MAX_SERIES = len(CATEGORICOS)
 
 def _historial(spider: str) -> None:
     hist = datos.historial(spider)
-    st.subheader(spider)
+    st.subheader(f"Historial de {spider}")
     if hist.is_empty():
-        st.caption("Este spider no tiene runs.")
+        st.caption("Este spider todavía no tiene runs.")
         return
     ultimo = hist.row(0, named=True)
     for problema in ultimo["problemas"]:
-        st.warning(problema, icon=":material/warning:")
+        if ultimo["estado"] == "fail":
+            st.error(problema, icon=":material/error:")
+        else:
+            st.warning(problema, icon=":material/warning:")
     largo = pl.DataFrame(
         [
             {"run": ui.fecha_run(r["run_id"], corta=True), "tipo": tipo, "ítems": n}
@@ -46,8 +49,8 @@ def _historial(spider: str) -> None:
             alt.Chart(largo)  # ty: ignore[missing-attribute]  # Altair tipa mal sus mark_*
             .mark_line(point=alt.OverlayMarkDef(size=64, filled=True), strokeWidth=2)
             .encode(
-                x=alt.X("run:O", title=None, axis=alt.Axis(labelAngle=0)),
-                y=alt.Y("ítems:Q", title="Ítems"),
+                x=alt.X("run:O", title="Fecha del run (UTC)", axis=alt.Axis(labelAngle=0)),
+                y=alt.Y("ítems:Q", title="Ítems extraídos"),
                 color=alt.Color(
                     "tipo:N",
                     title="Tipo",
@@ -58,21 +61,30 @@ def _historial(spider: str) -> None:
             .properties(height=260)
         )
         st.altair_chart(chart, width="stretch")
+        st.caption("Ítems por tipo en cada run. Una caída brusca suele indicar que el sitio cambió de estructura.")
     tabla = hist.select(
-        pl.col("run_id").map_elements(ui.fecha_run, return_dtype=pl.String).alias("run"),
+        pl.col("run_id").map_elements(ui.fecha_run, return_dtype=pl.String).alias("fecha"),
         "run_id",
         pl.col("estado").str.replace("_", " "),
         pl.col("conteos").map_elements(lambda c: sum(c.values()), return_dtype=pl.Int64).alias("ítems"),
         pl.col("problemas").map_elements(lambda p: "; ".join(p), return_dtype=pl.String).alias("problemas"),
     )
-    ui.tabla(tabla, key=f"hist_{spider}")
+    ui.tabla(
+        tabla,
+        key=f"hist_{spider}",
+        ayudas={"run_id": "Identificador del run (fecha y hora UTC). Es el que pide `daii aceptar <spider> <run_id>`."},
+    )
 
 
 def pagina() -> None:
     st.title("Runs")
     filas = datos.bronze_runs()
     if not filas:
-        st.info("No hay runs en bronze. Corre `make run` o `make crawl SPIDER=…`.", icon=":material/database:")
+        st.info(
+            "Todavía no hay runs en bronze. `make run` extrae las fuentes activas, evalúa cada run y publica; "
+            "`make run SPIDERS=<spider>` lo hace solo con algunas.",
+            icon=":material/database:",
+        )
         return
     estados = Counter(r["estado"] for r in filas)
     resumen = st.container(horizontal=True)
@@ -81,11 +93,20 @@ def pagina() -> None:
             if estados[estado]:
                 color, icono = ui.ESTADOS.get(estado, ("gray", ":material/help:"))
                 texto = "sin evaluar" if estado == "sin_evaluar" else estado
-                st.badge(f"{estados[estado]} {texto}", icon=icono, color=color)  # ty: ignore[invalid-argument-type]
+                st.badge(f"{ui.plural(estados[estado], 'spider', 'spiders')} en {texto}", icon=icono, color=color)  # ty: ignore[invalid-argument-type]
     st.caption(
-        "Silver usa el último run `ok` de cada spider (run en uso). Si el último run no es `ok`, lo publicado viene de "
-        "un run anterior. Para aceptar un `warn` revisado: `daii aceptar <spider> <run_id>`."
+        "Un spider extrae los datos de una fuente; cada vez que corre genera un run. Silver usa el último run `ok` de "
+        "cada spider: si el último no es `ok`, lo publicado viene de un run anterior."
     )
+    with st.expander("¿Qué hacer con cada estado?"):
+        st.markdown(
+            "- **ok:** el run se usa para publicar.\n"
+            "- **warn:** hubo una caída o un problema parcial. Revisa los problemas; si la caída es legítima, "
+            "acéptalo con `daii aceptar <spider> <run_id>`.\n"
+            "- **fail:** el spider no terminó bien, no trajo ítems o no alcanzó lo esperado. Mira la página Logs.\n"
+            "- **sin evaluar:** el run no pasó por el chequeo de calidad (por ejemplo, se corrió con `make crawl`) y "
+            "silver no lo usa. Corre `make run SPIDERS=<spider>`."
+        )
     orden = {"fail": 0, "warn": 1, "sin_evaluar": 2, "ok": 3}
     tabla = pl.DataFrame(
         [
@@ -93,14 +114,24 @@ def pagina() -> None:
                 "spider": r["spider"],
                 "estado": r["estado"].replace("_", " "),
                 "último run": ui.fecha_run(r["ultimo_run"]),
-                "run en uso": ui.fecha_run(r["run_en_uso"]) if r["run_en_uso"] else "ninguno",
-                "al día": r["run_en_uso"] == r["ultimo_run"],
+                "run que usa silver": ui.fecha_run(r["run_en_uso"]) if r["run_en_uso"] else "ninguno (no hay run ok)",
+                "usa el último run": r["run_en_uso"] == r["ultimo_run"],
                 "problemas": len(json.loads(r["problemas"])),
             }
             for r in sorted(filas, key=lambda r: (orden.get(r["estado"], 2), r["spider"]))
         ]
     )
     st.caption("Elige un spider para ver su historial.")
-    fila = ui.tabla(tabla, key=f"spiders_{hash(tuple(tabla.rows()))}", seleccion=True, altura="content")
+    fila = ui.tabla(
+        tabla,
+        key=f"spiders_{hash(tuple(tabla.rows()))}",
+        seleccion=True,
+        altura="content",
+        ayudas={
+            "run que usa silver": "El último run `ok` (o aceptado a mano): es el que alimenta lo publicado.",
+            "usa el último run": "Sin marcar cuando el último run no es ok y silver usa uno anterior.",
+            "problemas": "Cantidad de problemas del último run.",
+        },
+    )
     if fila:
         _historial(fila["spider"])

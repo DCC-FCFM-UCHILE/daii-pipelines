@@ -1,2 +1,4 @@
 # Excepciones a las fuentes activas por defecto (ver NIVELES en src/daii/config.py).
-# <slug>: [spiders activos]. Lista vacía = ninguna. Sin entrada = el valor por defecto.
+# Formato: <slug>: [spiders activos]. Lista vacía = ninguna. Sin entrada = el valor por defecto.
+# Ejemplo: aidan-hogan: [orcid, dblp]
+# Se puede editar a mano o desde el explorador (modo Pipeline → Fuentes), que reescribe este archivo.

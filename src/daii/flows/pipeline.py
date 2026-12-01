@@ -83,8 +83,11 @@ def _result(spider: str, run_id: str, future) -> dict:
 
 def _en_uso(bad: list[dict]) -> str:
     """Qué run publica cada spider con problemas: un warn crónico deja datos viejos sin otro aviso."""
-    lines = [f"  {r['spider']}: {run.name if (run := last_good(r['spider'])) else 'ninguno (no aparece)'}" for r in bad]
-    return "\n".join(["Para spiders en 'warn' o 'fail' se publica su último run ok:", *lines])
+    lines = [
+        f"  {r['spider']}: {run.name if (run := last_good(r['spider'])) else 'ninguno (sin run ok, no aporta datos)'}"
+        for r in bad
+    ]
+    return "\n".join(["Para los spiders en warn o fail se publica su último run ok:", *lines])
 
 
 def _summary(results: list[dict]) -> str:
@@ -112,15 +115,16 @@ def pipeline(spiders: list[str] | None = None) -> dict:
         build_id = silver(config)
         counts = {"build_id": build_id, "gold": gold(build_id)}
     except Exception:
-        notify.send("[daii] pipeline con error", traceback.format_exc())
+        notify.send("[daii] el pipeline se cayó por un error inesperado", traceback.format_exc())
         raise
 
     create_markdown_artifact(_summary(results), key="calidad-scrapers", description="Estado de cada spider en este run")
     bad = [r for r in results if r["status"] != "ok"]
     if bad:
         fails = sum(r["status"] == "fail" for r in bad)
+        avisos = len(bad) - fails
         notify.send(
-            f"[daii] {fails} fallas, {len(bad) - fails} avisos",
+            f"[daii] {fails} {'falla' if fails == 1 else 'fallas'}, {avisos} {'aviso' if avisos == 1 else 'avisos'}",
             notify.report(bad, _en_uso(bad)),
         )
     if failed := [r["spider"] for r in bad if r["status"] == "fail"]:

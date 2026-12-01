@@ -15,7 +15,9 @@ GOLD_DB = GOLD / "daii.sqlite"
 FUENTES = ROOT / "config" / "fuentes_personalizadas.yaml"
 ENCABEZADO_FUENTES = (
     "# Excepciones a las fuentes activas por defecto (ver NIVELES en src/daii/config.py).\n"
-    "# <slug>: [spiders activos]. Lista vacía = ninguna. Sin entrada = el valor por defecto.\n"
+    "# Formato: <slug>: [spiders activos]. Lista vacía = ninguna. Sin entrada = el valor por defecto.\n"
+    "# Ejemplo: aidan-hogan: [orcid, dblp]\n"
+    "# Se puede editar a mano o desde el explorador (modo Pipeline → Fuentes), que reescribe este archivo.\n"
 )
 
 # Niveles de fuente, del más al menos prioritario. Una sola regla para conciliar (gana el nivel más alto) y para
@@ -97,7 +99,9 @@ def fuentes_configuradas() -> dict[str, set[str]]:
         not isinstance(slug, str) or not isinstance(f, list) or any(not isinstance(x, str) or not x for x in f)
         for slug, f in config.items()
     ):
-        raise ValueError(f"{FUENTES.name} debe ser un mapa «slug: [fuentes]».")
+        raise ValueError(
+            f"{FUENTES.name} no tiene el formato esperado: cada línea debe ser «slug: [spider1, spider2]»."
+        )
     return {slug: set(f) for slug, f in config.items()}
 
 

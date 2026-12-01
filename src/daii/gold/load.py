@@ -209,7 +209,7 @@ def build(
     silver: Path | None = None, destination: Path | None = None, run_rows: list[dict] | None = None
 ) -> dict[str, int]:
     if not ((silver or SILVER) / "item.parquet").exists():
-        raise ValueError("silver sin trazabilidad (falta item.parquet): vuelva a generar silver con `daii silver`")
+        raise ValueError("silver sin trazabilidad (falta item.parquet): vuelve a generar silver con `daii silver`")
     destination = destination or GOLD_DB
     destination.parent.mkdir(parents=True, exist_ok=True)
     # Se construye aparte y se reemplaza al final: el dashboard nunca ve una base vacía o a medias.
