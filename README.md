@@ -1,48 +1,60 @@
 # daii
 
-Datos para el dashboard de la **Dirección Académica, de Investigación e Innovación (DAII)** de la FCFM, U. de Chile:
-académicos, afiliaciones, áreas, publicaciones, tesis, proyectos y fondos, cursos, vinculación con el medio,
-productos y perfiles. Todo se obtiene con **scrapers custom por fuente** (Scrapy + Playwright) y se organiza
-en una arquitectura **medallion** (bronze → silver → gold), orquestada con **Prefect**.
+Este repositorio recopila datos académicos para el dashboard de la **Dirección Académica, de Investigación e Innovación (DAII)**
+de la FCFM, Universidad de Chile. El pipeline guarda los datos tal como llegan de cada fuente (`bronze`), los normaliza
+y deduplica (`silver`) y publica una base SQLite (`gold`). El explorador local permite consultar las tres capas.
 
 - Modelo conceptual: [`docs/modelo_datos.md`](docs/modelo_datos.md)
 - Guía para contribuir y para agentes de código: [`AGENTS.md`](AGENTS.md)
 
 ## Inicio rápido
 
+Con `uv` instalado, ejecuta estos comandos desde la raíz del repositorio.
+
 ```bash
 uv sync
 uv run playwright install chromium
-cp .env.example .env          # SMTP para alertas, API key OpenAlex (opcionales)
-uv run daii run               # todos los spiders → data/gold/daii.sqlite
+uv run daii run        # ejecuta las fuentes activas y publica data/gold/daii.sqlite
+uv run daii explorar
 ```
 
-Otros comandos (`make help` muestra los atajos equivalentes):
+Abre <http://localhost:8501> para consultar los datos. Para configurar alertas por correo o usar una clave de OpenAlex,
+ejecuta `make env` y edita `.env`.
+
+### Ejecución y depuración
 
 ```bash
-uv run daii spiders                         # lista de spiders
-uv run daii run --spiders orcid,ucurriculum # solo algunos
-uv run scrapy crawl sitio_marcos_orchard -a persona=marcos-orchard   # un spider suelto (depuración)
-uv run daii silver && uv run daii gold      # reconstruir capas sin volver a scrapear
-uv run prefect server start                 # UI en http://127.0.0.1:4200
-uv run daii serve --cron "0 6 * * 1"        # ejecución programada (lunes 06:00)
-uv run daii explorar                        # explorador de datos (Streamlit) en http://localhost:8501
-uv run pytest && uv run ruff check && uv run ty check src
+uv run daii spiders
+uv run daii run --spiders orcid,ucurriculum
+uv run scrapy crawl sitio_marcos_orchard -a persona=marcos-orchard
 ```
+
+`--spiders` limita la extracción. La publicación usa la última corrida aprobada disponible de cada fuente.
+Una corrida directa con `scrapy crawl` queda sin evaluar y sirve para depurar el spider.
+
+Para publicar con los datos ya recopilados, ejecuta `uv run daii silver` y pasa el ID que imprime a
+`uv run daii gold --build-id <id>`. Para ejecutar los chequeos locales, usa `make check`. Consulta los demás atajos
+con `make help`.
+
+### Programar ejecuciones
+
+`uv run prefect server start` abre la interfaz de Prefect en <http://127.0.0.1:4200>.
+`uv run daii serve --cron "0 6 * * 1"` inicia el servicio programado para los lunes a las 06:00.
+El cron se crea sin zona horaria, así que Prefect lo interpreta en UTC.
 
 ## Python y dependencias
 
-El proyecto usa **Python 3.14.10** (`.python-version`). `uv` lo descarga si no está instalado. `requires-python`
-solo acepta 3.14.10 o un parche posterior de 3.14 (`>=3.14.10,<3.15`), así que el lock no resuelve para 3.15.
-Las versiones de todas las dependencias, incluidas ruff y ty, quedan fijadas en `uv.lock`. Para actualizarlas:
+El proyecto fija Python 3.14.10 en `.python-version`. `uv` lo descarga si hace falta. En `pyproject.toml`, el rango
+`>=3.14.10,<3.15` admite parches posteriores de Python 3.14. Las versiones de las dependencias, incluidos Ruff y ty,
+quedan fijadas en `uv.lock`. Para actualizarlas:
 
 ```bash
-uv lock --upgrade                       # dependencias
-uv run pre-commit autoupdate --freeze   # hooks remotos de pre-commit
+uv lock --upgrade                      # dependencias
+uv run pre-commit autoupdate --freeze  # hooks remotos de pre-commit
 ```
 
-Para subir el parche de Python, cambia `.python-version` y el mínimo de `requires-python` en `pyproject.toml`,
-y luego corre `uv lock`.
+Para subir el parche de Python, cambia `.python-version` y el mínimo de `requires-python` en `pyproject.toml`.
+Ejecuta `uv lock` e incluye los tres archivos en el mismo cambio.
 
 ## Commits y releases
 
@@ -50,10 +62,10 @@ Instala los hooks locales con `uv run pre-commit install --allow-missing-config`
 Los hooks verifican portabilidad de archivos, sintaxis, claves privadas y formato. Los correctores de texto
 preservan las fixtures de los scrapers tal como se descargaron.
 Usa Conventional Commits en los commits y en el título de cada PR, por ejemplo `fix(bronze): valida el código de proyecto`.
-GitHub solo permite squash merge y propone el título del PR como mensaje del commit en `main`.
+Usa squash merge y el título del PR como mensaje del commit en `main`.
 
-Tras pasar el CI en `main`, Commitizen actualiza la versión del proyecto y crea un tag `vX.Y.Z`. GitHub publica
-la release con un changelog generado a partir de los PR fusionados desde la release anterior.
+Tras pasar los chequeos de `main`, el workflow publica una versión nueva si los commits pendientes justifican un
+incremento según la tabla. Commitizen actualiza la versión y crea el tag `vX.Y.Z`. GitHub genera las notas de publicación.
 
 | Título del PR | Versión |
 |---|---|
@@ -70,9 +82,9 @@ Si la publicación falla después de subir el tag, ejecuta el workflow **CI** ma
 flowchart LR
     cfg[config/academicos.yaml<br/>config/whitelist.yaml] --> bronze
     subgraph bronze [bronze · Scrapy]
-      p[Plataformas<br/>orcid · openalex · dblp · ucurriculum]
+      p[Fuentes institucionales y bibliográficas]
       s[Sitios personales<br/>sitio_&lt;slug&gt;]
-      r[Links relacionados<br/>profundidad 1, lista blanca]
+      r[Páginas relacionadas<br/>un salto · mismo dominio o dominio permitido]
     end
     bronze -->|items.jsonl, pages/, stats.json| q[quality<br/>ok / warn / fail]
     q -->|último run ok por spider| silver[silver · Polars<br/>parquet por tipo]
@@ -83,50 +95,52 @@ flowchart LR
 
 | Capa | Dónde | Qué contiene |
 |---|---|---|
-| bronze | `data/bronze/<spider>/<run_id>/` | `items.jsonl` (ítems validados con pydantic, texto como en la fuente), `pages/` (respuestas originales gzip), `stats.json`, `quality.json` |
-| silver | `data/versions/<build_id>/silver/<tipo>.parquet` | Por persona: normalizado (DOI, catálogos de tipo de publicación, nivel de formación, instrumento) y deduplicado entre fuentes, con `fuentes` y `confianza` |
+| bronze | `data/bronze/<spider>/<run_id>/` | Ítems validados (`items.jsonl`), respuestas archivadas (`pages/`, gzip), índice de páginas (`pages.jsonl`), estadísticas (`stats.json`) y evaluación de calidad (`quality.json`) |
+| silver | `data/versions/<build_id>/silver/<tipo>.parquet` | Datos normalizados y deduplicados por tipo. Las publicaciones incluyen `fuentes` y `confianza` |
 | gold | `data/gold/daii.sqlite` | Modelo relacional (`src/daii/gold/models.py`): entidades compartidas (publicación, proyecto, tesis, curso, producto) con tablas puente a `academico` y estado de cada scraper (`scraperun`) |
 
 ### Deduplicación
 
-Varias fuentes traen el mismo registro escrito distinto ("PhD" / "PhD. Computer Science", un DOI con `_15` y otro con
-`-15`, el preprint arXiv y su versión publicada). Silver los fusiona en una fila. Todas las reglas viven en
-`src/daii/silver/dedup.py`, cada una con un test con casos reales en `tests/test_dedup.py`.
+Silver agrupa registros que parecen describir la misma publicación, tesis u otra entidad. Las reglas están en
+[`dedup.py`](src/daii/silver/dedup.py) y los casos de prueba en [`test_dedup.py`](tests/test_dedup.py).
 
-**Cómo fusiona:**
+1. Para los tipos distintos de publicación, Silver agrupa primero las filas idénticas salvo por su procedencia y
+   conserva los ítems de origen.
+2. Según el tipo de registro, la regla exige igualdad, compatibilidad o similitud textual.
+   - **Igualdad.** El texto coincide después de pasarlo a minúsculas y quitar tildes y puntuación.
+   - **Compatibilidad.** Para un campo secundario, basta con que falte en una fuente, que coincida o que todas las
+     palabras de un texto estén en el otro («16th ISWC» y «16th ISWC in 2017»).
+   - **Similitud.** Ambos textos tienen al menos cuatro palabras, los mismos números y una similitud de al menos
+     0.95 según `difflib`. Se admiten palabras parecidas («Filter» y «Filtering») o palabras que solo uno de los
+     textos añade. Una palabra distintiva como «poster» o «erratum» impide la coincidencia si aparece en un solo
+     texto. La lista completa está en `DISTINTIVAS` en `dedup.py`.
+3. Como regla general, cada campo toma el primer valor disponible según la prioridad de [Fuentes](#fuentes):
+   página personal o del centro, Portafolio y las demás fuentes. No hay orden propio por persona. Algunas reglas
+   combinan valores. Por ejemplo, se conserva el mayor recuento de citas y se reúnen los roles de una dictación.
+   La tabla `evidencia` permite consultar el origen de los datos.
 
-1. Filas idénticas salvo procedencia (URL de la página, run): una sola fila, sin más.
-2. Las heurísticas comparan los textos normalizados (minúsculas, sin tildes ni puntuación) con tres criterios:
-   - **Iguales**: el texto normalizado coincide.
-   - **Compatible** (campos secundarios): falta en una fuente, es igual, o las palabras de uno están todas en el otro
-     ("16th ISWC" ⊂ "16th ISWC in 2017").
-   - **Difuso** (solo textos de 4+ palabras: títulos, organizaciones, nombres): ratio `difflib` ≥ 0.95, con los mismos números (fechas, versiones,
-     "Part 1") y donde las palabras distintas son typos entre sí ("Filter"/"Filtering") o uno solo agrega palabras.
-     "WWW2011 Tutorial" y "ISWC2011 Tutorial" no se fusionan. Tampoco si uno tiene una palabra que marca otro
-     registro y el otro no (`DISTINTIVAS` en `dedup.py`: poster, erratum, corrigendum, reply, comment, abstract,
-     tutorial, respuesta, comentario…): "Poster: X" y "X" quedan separados.
-   - **Candidato** (difuso dudoso): si un texto agrega sobre el otro palabras con contenido (no artículos ni
-     preposiciones: `VACIAS` en `dedup.py`), la unión **no se hace** y queda como candidato. Puede ser basura de la
-     fuente ("2 pi" vs "2π", "&amp;", "<italic>", el nombre del autor pegado) o un registro distinto ("Adolescent
-     **Language and** Cognition…" vs "Adolescent Cognition…"). Las erratas y los "A"/"the" agregados sí se fusionan.
-3. Cada campo de la fila fusionada sale de la fuente más prioritaria que lo trae (orden de "Conciliación"), y la
-   evidencia de gold registra de qué ítem salió cada uno.
+**Candidato a fusión.** Si el par supera la comparación difusa y un texto añade palabras significativas, queda
+pendiente de revisión. La diferencia puede venir de texto añadido por la fuente, como el nombre de un autor, o
+distinguir dos registros, como «Adolescent Language and Cognition…» y «Adolescent Cognition…». Las erratas y los
+artículos añadidos pueden pasar la comparación. Siguen aplicando las reglas de cada tipo de registro.
 
 | Tabla | Mismo registro si… |
 |---|---|
-| publicación | mismo DOI (comparado sin puntuación, sin `/pdf`); o mismo título largo con a lo más un DOI real (se le suman las filas sin DOI y el preprint arXiv); o título difuso con año a ±1 (±2 si es arXiv); título corto ("Preface"): misma persona y año. **Dos DOIs reales distintos nunca se fusionan** (conferencia y revista extendida quedan separadas). La clave es el DOI real, si no el de arXiv, si no `t:<título>`. El tipo prefiere la versión publicada sobre el preprint |
+| publicación | mismo DOI (comparado sin puntuación, sin `/pdf`); o mismo título largo con a lo más un DOI real (se le suman las filas sin DOI y el preprint arXiv); o título difuso con año desconocido o con una diferencia de hasta un año (dos si interviene arXiv); título corto ("Preface"): misma persona y año. **Dos DOIs reales distintos nunca se fusionan** (conferencia y revista extendida quedan separadas). La clave es el DOI real, si no el de arXiv, si no `t:<título>`. El tipo prefiere la versión publicada sobre el preprint |
 | proyecto | mismo código (sin espacios ni guiones: `I D25I10330` = `ID25I10330`); o mismo título (o difuso) con códigos compatibles: falta uno o uno es sufijo del otro con ≥ 6 dígitos (`ACT192015` ⊂ `PIA/ACT192015`). Códigos incompatibles nunca se fusionan |
 | tesis | mismo título y año (sin mirar estudiante: es la clave de siempre y no deja registro en `fusion`); mismo título (o difuso) con año a ±1 o desconocido y estudiante compatible; sin título: la única tesis de la misma persona y estudiante con nivel (doctorado/magíster/pregrado) y año compatibles |
 | curso | manda el código (`clave_curso`): mismo nombre con códigos distintos (`CI41C`, `CI5101`) son cursos distintos; sin código, el nombre |
-| dictación | misma persona, curso, año y semestre; los roles se unen ("Profesor Coordinador; Profesor de Cátedra") |
+| dictación | misma persona, curso, año conocido y semestre; los roles se unen ("Profesor Coordinador; Profesor de Cátedra") |
 | formación | misma persona, nivel y año, misma institución (sin palabras genéricas: "Universidad de Chile" = "University of Chile") o sin institución; en pregrado además grado compatible (dos carreras el mismo año) |
 | afiliación | organización igual o difusa, rol igual o ausente, fechas iguales o ausentes |
 | distinción | mismo año, nombre igual o difuso, otorgante compatible (años distintos son premios distintos) |
 | actividad | mismo tipo, título igual o difuso, misma fecha, rol compatible (no mira la URL) |
-| perfil | misma plataforma y misma URL (sin `http(s)://`, `www.` ni `/` final) o mismo identificador |
+| perfil | misma persona y plataforma, con la misma URL canónica o el mismo identificador |
 | área | nombre igual o difuso |
-| link, página | misma URL canónica |
-| métrica, producto | sin regla (no hay duplicados) |
+| link | misma persona, página de origen y URL canónica de destino |
+| página | misma persona y URL canónica |
+| métrica | se agrupan las filas idénticas salvo por su procedencia |
+| producto | mismo nombre normalizado, también entre personas (lo fusiona gold y no deja registro en `fusion`) |
 
 **Auditoría:** cada unión hecha por una heurística queda en la tabla gold `fusion` (`tabla`, `fila_id`, `item_a`,
 `item_b`, `regla`, `similitud`). Las uniones por clave idéntica no dejan registro: ya se ven en `evidencia`. Se revisan
@@ -135,17 +149,16 @@ en el explorador (modo Pipeline, **Fusiones**: los dos registros tal como los tr
 `config/catalogos.yaml` (`fusion.regla`), y cada build loguea `dedup_aplicado` con las filas antes/después por tabla
 y `candidatos_fusion` con los candidatos pendientes.
 
-**Candidatos y revisión a mano:** los candidatos quedan en la tabla gold `candidato_fusion` (`tabla`, `item_a`,
-`item_b`, `similitud`, `diferencia` = las palabras agregadas) y en el explorador (**Fusiones → Candidatos**). Siguen
-siendo dos filas hasta que alguien decide en `config/fusiones_revisadas.yaml`, por par de textos principales (título,
-organización, nombre, grado o URL, según la tabla; se copian de las columnas `texto_a` y `texto_b` del explorador):
+**Revisar candidatos.** Los pares pendientes quedan en `candidato_fusion`, junto con su similitud y las palabras
+añadidas. En el explorador, abre **Pipeline → Fusiones → Candidatos** y copia `texto_a` y `texto_b` a
+`config/fusiones_revisadas.yaml`. Según la tabla, esos textos pueden ser títulos, organizaciones, nombres, grados o URL.
 
-- `decision: fusionar`: el candidato se fusiona y queda en `fusion` con la regla `revisada`.
-- `decision: separar`: deshace cualquier fusión de esos dos registros. No se unen en ninguna tabla ni persona, y una
-  tercera fila compatible con ambos tampoco los junta.
+- `decision: fusionar` aprueba el par para la regla que lo propuso. Si se aplica la unión, queda registrada como `revisada`.
+- `decision: separar` impide que las reglas agrupen esos textos, incluso a través de una tercera fila. Las uniones
+  por DOI o por código de proyecto conservan su identidad.
 
-Luego se vuelve a correr silver y gold. Ninguna de las dos afecta las uniones por el mismo DOI o el mismo código de
-proyecto. Un par incompleto, con los dos textos iguales, con otra decisión o marcado para ambas hace fallar silver.
+Ejecuta `uv run daii silver` y publica el ID que imprime con `uv run daii gold --build-id <id>`.
+Silver rechaza un par incompleto, con textos iguales, con una decisión inválida o marcado con ambas decisiones.
 
 **Cambiar una regla:** editar `dedup.py`, agregar el caso (uno que fusione y uno que no) a `tests/test_dedup.py`,
 actualizar esta sección y, si la regla es nueva, su nombre en `catalogos.yaml`.
@@ -161,8 +174,8 @@ actualizar esta sección y, si la regla es nueva, su nombre en `catalogos.yaml`.
 Al conciliar, cada campo sale de la fuente más prioritaria que lo trae. Dentro de un nivel manda el orden en que
 está escrito (el sitio personal antes que el centro). No hay orden propio por persona.
 
-**Activas por defecto.** De las fuentes disponibles de una persona (las de sus perfiles en `config/academicos.yaml`
-más su sitio personal), solo está activo el nivel más prioritario que tenga: si tiene página personal o de centro,
+**Activas por defecto.** De las fuentes disponibles de una persona (las de sus perfiles en
+[`config/academicos.yaml`](config/academicos.yaml) más su sitio personal), solo está activo el nivel más prioritario que tenga: si tiene página personal o de centro,
 solo esas; si no, el portafolio; si no tiene ninguna de las dos, el resto. Las demás quedan desactivadas.
 
 **Excepciones.** En el explorador, abre **Pipeline → Fuentes**, elige un académico y guarda sus fuentes activas.
@@ -180,7 +193,7 @@ exitosa la incluya y se publique el resultado.
 
 | Spider | Fuente | Para quién |
 |---|---|---|
-| `orcid` | API pública ORCID v3 | quien tenga `orcid` en config |
+| `orcid` | API pública ORCID v3 | quien tenga `orcid` |
 | `openalex` | API OpenAlex (autor + obras, métricas) | quien tenga `orcid` |
 | `dblp` | SPARQL oficial de DBLP | quien tenga `dblp` |
 | `ucurriculum` | Fichas FCFM (`dcc.uchile.cl/nosotros/academico/...`): cursos por semestre, tesis guiadas, proyectos, publicaciones | quien tenga `ucurriculum` |
@@ -188,21 +201,25 @@ exitosa la incluya y se publique el resultado.
 | `cmm` | Fichas de investigadores del CMM | quien tenga `cmm` |
 | `cr2` | Fichas del CR2 (papers con línea CR2, indexación y acceso abierto) | quien tenga `cr2` |
 | `anid` | Portal del Investigador ANID (currículo, producción con DOI, proyectos con fuente y años; sin código ni rol) | quien tenga `anid` |
-| `sitio_<slug>` | Sitio personal y CV, un spider por persona | quien tenga un spider de sitio personal |
+| `sitio_<slug>` | Sitio personal y CV, un spider por persona | personas con un spider de sitio implementado |
 
-Notas:
-
-- **DBLP:** sus páginas HTML están detrás de Anubis, que bloquea navegadores automatizados. No se evade: se usa su endpoint SPARQL.
-- **OpenAlex:** desambigua autores automáticamente y a veces mezcla homónimos. Lo que solo él reporta queda con `confianza = 0.5`.
-- **Portafolio:** su API interna exige una credencial y responde ofuscada, así que no se usa directamente: se lee el DOM renderizado, como lo vería cualquier visitante.
-- **Maisa Rojas:** `dgf.uchile.cl` publica un registro DNS `127.0.0.1` y tiene la cadena TLS incompleta, así que su sitio no tiene spider (la cubren ORCID y OpenAlex).
-- **Google Scholar:** no se scrapea (lo prohíbe y bloquea).
+- **DBLP.** El spider consulta el endpoint SPARQL.
+- **OpenAlex.** Puede asociar obras de personas homónimas. En Silver, una publicación respaldada únicamente por
+  OpenAlex recibe `confianza = 0.5`.
+- **Portafolio.** El spider lee las fichas con Playwright y recorre las tablas paginadas.
+- **Maisa Rojas.** El pipeline consulta su perfil ORCID y usa ese identificador para buscar sus obras en OpenAlex.
+- **Google Scholar.** Queda fuera de las fuentes del proyecto.
 
 ### Agregar un académico
 
-1. Agregar su entrada en `config/academicos.yaml` (slug, nombre, unidad, perfiles). Solo con eso los spiders
-   de plataforma ya lo cubren.
-2. Si tiene sitio propio, escribir `src/daii/bronze/spiders/sites/<slug>.py` y su test según `AGENTS.md`.
+1. Agrega la entrada en `config/academicos.yaml` con `slug`, `nombre`, `unidad` y los perfiles disponibles.
+   Los spiders de plataforma consultan los perfiles que les corresponden según la tabla, y las fuentes activas
+   salen de la regla de prioridad de [Fuentes](#fuentes) mientras no agregues una excepción. Si usas una `unidad`
+   nueva, agrégale nombre en `config/catalogos.yaml`.
+2. Para cubrir un sitio personal, crea el módulo en `src/daii/bronze/spiders/sites/` y su prueba según
+   [`AGENTS.md`](AGENTS.md). Para `marcos-orchard`, por ejemplo, el archivo es `marcos_orchard.py` y
+   el spider se llama `sitio_marcos_orchard`. El spider lee la URL de `perfiles.sitio` y su nombre debe ser
+   `sitio_<slug con guiones bajos>`: con otro nombre la fuente queda inactiva sin error.
 
 ## Observabilidad
 
@@ -211,36 +228,43 @@ Notas:
 - **Logs** (`src/daii/log.py`, loguru): un mismo formato para spiders, quality, silver, gold y el flow, con
   `componente`, `evento`, `spider`, `persona` y `run_id`. Se ven en consola y Prefect, quedan en `log.jsonl` de cada
   corrida y versión, y en `data/logs.sqlite`: `uv run daii logs --nivel WARNING` o `make logs`.
-- **Quality** (`src/daii/quality/checks.py`), por run:
-  - `fail`: crash, 0 ítems o bajo el mínimo `expect` del spider. Ese run no se usa: silver y gold mantienen el último run `ok`.
-  - `warn`: caída >50% de algún tipo, en total o para una persona, respecto al run ok anterior, ítems inválidos, excepciones en parsers, páginas propias caídas o pestañas de Portafolio incompletas. Tampoco se publica. Los links externos caídos no alertan.
-  - Si se omiten personas por configuración de fuentes, los mínimos se ajustan a la proporción de personas
-    solicitadas y la comparación histórica excluye a quienes se omitieron.
-- **Email:** un solo correo por corrida con los spiders en `fail`/`warn` y el run que se publica de cada uno, más otro si el pipeline se cae.
-  Se configura con las variables `SMTP_*` y `ALERT_*` de `.env`.
-- **Tabla `scraperun` en gold:** el dashboard puede mostrar la salud de cada fuente y la fecha de su último dato bueno.
+- **Calidad por fuente.** `fail` indica que el spider no terminó correctamente, no produjo ítems o quedó por
+  debajo de `expect`. `warn` indica que se descartaron ítems inválidos, hubo errores de parser, fallaron páginas
+  propias, quedaron pestañas incompletas o la cantidad cayó más del 50 % respecto de la última corrida `ok`.
+  Para comparar cantidades se necesitan al menos cinco ítems del tipo en la corrida anterior. Por persona, la
+  comparación omite los links, las páginas, las personas retiradas de la configuración y las caídas ya detectadas
+  en el total. Si el spider omitió personas por su configuración de fuentes, los mínimos de `expect` y la
+  comparación con la corrida anterior se ajustan a la proporción de personas solicitadas. Los errores al descargar links relacionados quedan fuera de las alertas.
+- **Qué se publica.** Silver usa la última corrida `ok` disponible de cada spider. Si confirmas que una caída
+  marcada como `warn` es legítima, ejecuta `uv run daii aceptar <spider> <run_id>` y vuelve a preparar y publicar
+  la versión. La tabla `scraperun` registra el último estado evaluado y la corrida usada para esa publicación.
+- **Estado en Prefect y correo.** El flow puede publicar Gold y terminar en `Failed` si algún spider queda en
+  `fail`. Con SMTP configurado, envía un resumen de los spiders con alertas y de las corridas en uso. Si el
+  pipeline falla, envía un aviso de error. Configura las variables `SMTP_*` y `ALERT_*`
+  en `.env`.
+
+## Versiones de datos
+
+`uv run daii silver` prepara un candidato en `data/versions/<id>/` e imprime su ID. El manifiesto registra las
+corridas seleccionadas al preparar Silver. Si defines `DAII_DATA`, esa ruta reemplaza a `data/`.
+
+`uv run daii gold --build-id <id>` publica el candidato y actualiza la SQLite vigente. El flow pasa ese ID
+automáticamente. `uv run daii versions` lista los manifiestos, incluidos los candidatos.
+`uv run daii diff <anterior> <posterior>` compara dos versiones ya publicadas.
+
+Para restaurar una versión publicada, ejecuta `uv run daii gold --build-id <id>`. La SQLite histórica debe estar
+íntegra y usar la revisión de esquema vigente. Gold rechaza los candidatos sin publicar que sean anteriores a la
+versión vigente.
+
+Las migraciones de [Alembic](src/daii/gold/migrations/) crean el esquema de cada SQLite. La tabla
+`alembic_version` indica la revisión. Si cambias `src/daii/gold/models.py`, genera y revisa la migración con
+`make migration MSG="..."`.
 
 ## Pendientes conocidos
 
-- Normalizar organizaciones (tabla `Organizacion` + ROR) y áreas a una taxonomía (OCDE/ANID).
-- Coautores y estudiantes como personas propias (hoy son texto).
-- Montos de proyectos: ANID publica bases abiertas que se pueden cruzar por código.
-- Cursos: las fichas DCC cubren 7 años; para el resto hay que pedirle una exportación de U-Campus a la DAII.
-
-
-### Versiones locales
-
-`uv run daii silver` prepara un candidato e imprime su identificador.
-`uv run daii gold --build-id <id>` publica ese candidato bajo
-`DAII_DATA/versions/<id>/` y actualiza la SQLite vigente. El flow programado pasa
-el identificador automáticamente. `uv run daii versions` lista los manifiestos y
-`uv run daii diff <anterior> <posterior>` compara las filas de dos versiones.
-`uv run daii gold --build-id <id>` con una versión ya publicada vuelve a ella (rollback) sin reconstruirla.
-Una versión anterior a la vigente que nunca se publicó se rechaza.
-
-El esquema de cada SQLite lo crean las migraciones de Alembic (`src/daii/gold/migrations/`); la tabla
-`alembic_version` dice con qué revisión se construyó. Al cambiar `gold/models.py`: `make migration MSG="..."`.
-
-La publicación selecciona la última corrida `ok` de cada spider. Un `warn` o
-`fail` posterior queda visible en `scraperun` y se conserva la corrida `ok`
-previa. El manifiesto fija las corridas antes de leer los Parquet en Gold.
+- Normalizar organizaciones (tabla `Organizacion` y ROR) y áreas con una taxonomía de OCDE o ANID.
+- Representar a coautores y estudiantes como entidades del modelo. Hoy sus nombres se guardan como texto.
+- Incorporar montos de proyectos a partir de las bases abiertas de ANID. Falta identificar qué bases contienen los
+  montos y qué códigos coinciden con los que guarda el pipeline.
+- Completar la cobertura histórica de docencia. Falta identificar qué años y académicos quedan fuera de las fichas
+  DCC y del Portafolio Académico, y cuáles cubriría una exportación de U-Campus solicitada a la DAII.
