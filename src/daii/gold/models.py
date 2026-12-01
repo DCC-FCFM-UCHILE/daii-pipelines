@@ -1,4 +1,5 @@
-"""Modelo relacional gold (SQLModel/SQLite). Implementa docs/modelo_datos.md, con dos simplificaciones:
+"""Modelo relacional gold (SQLModel/SQLite). Implementa parte del modelo objetivo de docs/modelo_datos.md, con dos
+simplificaciones:
 
 - Solo los académicos son filas propias (`Academico`). Coautores y estudiantes quedan como texto
   (`Publicacion.autores`, `Tesis.estudiante`) hasta que haga falta identificarlos.
@@ -17,7 +18,7 @@ from sqlmodel import Field, SQLModel
 
 
 class Academico(SQLModel, table=True):
-    id: str = Field(primary_key=True)  # slug de config/academicos.yaml
+    id: str = Field(primary_key=True)  # identificador (slug) de config/academicos.yaml
     nombre: str
     unidad: str | None = Field(default=None, index=True)  # unidad principal (config)
     cargo: str | None = None
@@ -73,7 +74,7 @@ class Publicacion(SQLModel, table=True):
     citas: int | None = None
     indexada_wos: bool = False
     indexada_scopus: bool = False
-    autores: str | None = None  # JSON list, en orden
+    autores: str | None = None  # lista JSON, en orden
 
 
 class PublicacionAcademico(SQLModel, table=True):
@@ -195,20 +196,20 @@ class PaginaRelacionada(SQLModel, table=True):
 class ItemBronze(SQLModel, table=True):
     """Un ítem bronze usado en esta versión: línea `n` de bronze/<spider>/<run_id>/items.jsonl."""
 
-    id: str = Field(primary_key=True)  # "<spider>/<run_id>#<n>" o "config:academicos.yaml"
+    id: str = Field(primary_key=True)  # "<spider>/<run_id>#<n>" (línea n de ese run) o "config:academicos.yaml"
     spider: str = Field(index=True)
     run_id: str | None = None
     persona: str | None = None
     url: str | None = None
-    observacion_id: str | None = None  # → bronze/<spider>/<run_id>/pages.jsonl (página archivada)
+    observacion_id: str | None = None  # página archivada: bronze/<spider>/<run_id>/pages.jsonl
     scraped_at: str | None = None
 
 
 class Evidencia(SQLModel, table=True):
     """Qué ítem respalda qué fila (`campo=""`) o de qué ítem salió el valor de un campo (`campo="venue"`)."""
 
-    tabla: str = Field(primary_key=True)  # __tablename__ de la fila
-    fila_id: str = Field(primary_key=True)  # json_array(PK): '["10.1/x"]', '[3]', '["10.1/x","slug"]'
+    tabla: str = Field(primary_key=True)  # tabla de la fila respaldada
+    fila_id: str = Field(primary_key=True)  # clave de la fila como lista JSON: '["10.1/x"]', '[3]', '["10.1/x","slug"]'
     item_id: str = Field(primary_key=True, foreign_key="itembronze.id", index=True)
     campo: str = Field(default="", primary_key=True)
 
@@ -220,12 +221,12 @@ class Fusion(SQLModel, table=True):
     dejan. Revisar primero las de menor `similitud`.
     """
 
-    tabla: str = Field(primary_key=True)  # __tablename__ de la fila resultante
-    fila_id: str = Field(primary_key=True)  # json_array(PK), igual que Evidencia.fila_id
+    tabla: str = Field(primary_key=True)  # tabla de la fila resultante
+    fila_id: str = Field(primary_key=True)  # clave de la fila como lista JSON, igual que Evidencia.fila_id
     item_a: str = Field(primary_key=True, foreign_key="itembronze.id")
     item_b: str = Field(primary_key=True, foreign_key="itembronze.id")
-    regla: str = Field(index=True)  # código de dedup.REGLAS_FUSION (nombre en catalogo `fusion.regla`)
-    similitud: float | None = None  # ratio difuso cuando la regla lo usa
+    regla: str = Field(index=True)  # código de la regla de deduplicación (su nombre está en el catálogo `fusion.regla`)
+    similitud: float | None = None  # parecido entre los dos textos, de 0 a 1, si la regla es difusa
 
 
 class CandidatoFusion(SQLModel, table=True):
@@ -235,7 +236,9 @@ class CandidatoFusion(SQLModel, table=True):
     """
 
     __tablename__ = "candidato_fusion"
-    tabla: str = Field(primary_key=True)  # tipo silver; coincide con __tablename__ en las tablas con uniones difusas
+    tabla: str = Field(
+        primary_key=True
+    )  # tipo de dato (el de silver; en las tablas con uniones difusas coincide con su nombre)
     item_a: str = Field(primary_key=True, foreign_key="itembronze.id")
     item_b: str = Field(primary_key=True, foreign_key="itembronze.id")
     similitud: float
@@ -245,7 +248,7 @@ class CandidatoFusion(SQLModel, table=True):
 class Catalogo(SQLModel, table=True):
     """Nombre legible de cada código de las categorías fijas (config/catalogos.yaml): lo que se muestra."""
 
-    campo: str = Field(primary_key=True)  # "<tabla>.<columna>", p. ej. "academico.unidad"
+    campo: str = Field(primary_key=True)  # "<tabla>.<columna>", por ejemplo "academico.unidad"
     codigo: str = Field(primary_key=True)
     nombre: str
 
@@ -256,9 +259,9 @@ class ScrapeRun(SQLModel, table=True):
     spider: str = Field(primary_key=True)
     ultimo_run: str
     estado: str
-    problemas: str  # JSON
-    conteos: str  # JSON
-    run_en_uso: str | None = None  # run que alimenta silver (último bueno)
+    problemas: str  # lista JSON de problemas detectados
+    conteos: str  # JSON con la cantidad de ítems por tipo
+    run_en_uso: str | None = None  # run que alimenta silver (el último en estado ok)
 
 
 class DataRelease(SQLModel, table=True):

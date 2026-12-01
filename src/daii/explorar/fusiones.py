@@ -58,9 +58,30 @@ SQL_CANDIDATOS = (
 )
 
 
+def _existe(tabla: str) -> bool:
+    return not datos.gold_sql(f"SELECT name FROM sqlite_master WHERE type = 'table' AND name = '{tabla}'").is_empty()
+
+
 def _consulta(tabla: str, sql: str) -> pl.DataFrame:
-    existe = datos.gold_sql(f"SELECT name FROM sqlite_master WHERE type = 'table' AND name = '{tabla}'")
-    return pl.DataFrame() if existe.is_empty() else datos.gold_sql(sql)
+    return datos.gold_sql(sql) if _existe(tabla) else pl.DataFrame()
+
+
+def _nombre_tabla(tabla: str) -> str:
+    """`perfilexterno` → `Perfiles`: el nombre que ya usa el resto de la app para ese tipo de dato."""
+    tipo = REGISTRO.get(tabla, (tabla,))[0]
+    return datos.TIPOS[tipo][0] if tipo in datos.TIPOS else tabla
+
+
+AYUDAS = {
+    "similitud": "De 0 a 1: 1 es idéntico. Los casos más dudosos son los de menor similitud.",
+    "diferencia": "Palabras con contenido que un texto trae y el otro no.",
+    "registro_a": "Lo que trajo la primera fuente, tal como lo escribió.",
+    "registro_b": "Lo que trajo la segunda fuente, tal como lo escribió.",
+    "texto_a": "Cópialo como `a` en `config/fusiones_revisadas.yaml`.",
+    "texto_b": "Cópialo como `b` en `config/fusiones_revisadas.yaml`.",
+    "item_a": "Ítem de bronze: `<spider>/<run>#<línea>`.",
+    "item_b": "Ítem de bronze: `<spider>/<run>#<línea>`.",
+}
 
 
 def fusiones() -> pl.DataFrame:
@@ -89,7 +110,11 @@ def _con_registros(vista: pl.DataFrame, tabla: str) -> pl.DataFrame:
 
 def pagina() -> None:
     st.title("Fusiones")
-    t_fus, t_cand = st.tabs(["Fusiones hechas", "Candidatos"])
+    st.caption(
+        "El deduplicador junta en una sola fila los registros que son el mismo dato escrito distinto por varias "
+        "fuentes. Aquí puedes auditar lo que unió y lo que dejó por decidir."
+    )
+    t_fus, t_cand = st.tabs(["Fusiones hechas", "Candidatos por decidir"])
     with t_fus:
         _fusiones()
     with t_cand:
@@ -98,18 +123,30 @@ def pagina() -> None:
 
 def _candidatos() -> None:
     st.caption(
-        "Uniones que el deduplicador no hizo porque un texto agrega palabras con contenido sobre el otro "
-        "(columna `diferencia`): puede ser el mismo registro mal escrito por una fuente o dos registros distintos. "
-        "Siguen siendo dos filas hasta que alguien decida en `config/fusiones_revisadas.yaml` (`fusionar` o "
-        "`separar`, copiando las columnas `texto_a` y `texto_b` como `a` y `b`) y se vuelvan a correr silver y gold."
+        "Pares de registros que el deduplicador no unió, porque uno trae palabras con contenido que el otro no "
+        "(columna Diferencia). Pueden ser el mismo registro mal escrito o dos registros distintos. "
+        "Siguen siendo dos filas hasta que alguien decida."
+    )
+    st.caption(
+        "Para decidir, agrega el par a `config/fusiones_revisadas.yaml` como `fusionar` o `separar`, copiando "
+        "Texto A y Texto B como `a` y `b`. Después corre `make silver` y `make gold`."
     )
     df = candidatos()
     if df.is_empty():
-        st.info("No hay candidatos pendientes.", icon=":material/task_alt:")
+        if not datos.GOLD_DB.exists():
+            ui.sin_gold()
+        elif not _existe("candidato_fusion"):
+            st.info(
+                "La versión publicada es anterior al registro de candidatos. Se crea al publicar de nuevo: "
+                "`make silver` y luego `make gold`.",
+                icon=":material/history:",
+            )
+        else:
+            st.info("No hay candidatos por decidir.", icon=":material/task_alt:")
         return
     for tabla in sorted(df["tabla"].unique()):
         vista = _con_registros(df.filter(pl.col("tabla") == tabla), tabla)
-        st.subheader(f"{tabla} ({vista.height})")
+        st.subheader(f"{_nombre_tabla(tabla)} ({vista.height})")
         ui.tabla(
             vista.select(
                 "persona",
@@ -125,21 +162,30 @@ def _candidatos() -> None:
                 "item_b",
             ),
             key=f"candidatos_{tabla}",
+            ayudas=AYUDAS,
         )
 
 
 def _fusiones() -> None:
     st.caption(
         "Registros que el deduplicador unió en una sola fila, y con qué regla. Las uniones por clave idéntica "
-        "(mismo DOI, filas iguales) no aparecen aquí: se ven en la evidencia de cada fila. Las reglas están en "
-        "`src/daii/silver/dedup.py` y se describen en el README."
+        "(mismo DOI, filas iguales) no aparecen aquí: se ven en la evidencia de cada fila."
+    )
+    st.caption(
+        "Las reglas están en `src/daii/silver/dedup.py` y se describen en la sección «Deduplicación» del README."
     )
     df = fusiones()
     if df.is_empty():
-        if datos.GOLD_DB.exists():
-            st.info("La versión publicada no tiene fusiones registradas.", icon=":material/merge:")
-        else:
+        if not datos.GOLD_DB.exists():
             ui.sin_gold()
+        elif not _existe("fusion"):
+            st.info(
+                "La versión publicada es anterior al registro de fusiones. Se crea al publicar de nuevo: "
+                "`make silver` y luego `make gold`.",
+                icon=":material/history:",
+            )
+        else:
+            st.info("La versión publicada no tiene fusiones registradas.", icon=":material/merge:")
         return
 
     resumen = df.group_by("tabla", "regla").agg(
@@ -149,7 +195,12 @@ def _fusiones() -> None:
 
     c1, c2 = st.columns(2)
     tablas = sorted(df["tabla"].unique())
-    tabla = c1.selectbox("Tabla", tablas, index=tablas.index("publicacion") if "publicacion" in tablas else 0)
+    tabla = c1.selectbox(
+        "Tipo de dato",
+        tablas,
+        index=tablas.index("publicacion") if "publicacion" in tablas else 0,
+        format_func=_nombre_tabla,
+    )
     vista = df.filter(pl.col("tabla") == tabla)
     reglas = c2.multiselect("Regla", sorted(vista["regla"].unique()), placeholder="Todas")
     if reglas:
@@ -157,9 +208,12 @@ def _fusiones() -> None:
 
     vista = _con_registros(vista, tabla)
     st.caption(
-        f"{vista.height} fusiones. Ordenadas por similitud (las más dudosas primero). Registro = lo que trajo la "
-        "fuente. Para deshacer una, agregar sus dos textos (columnas `texto_a` y `texto_b`) a "
-        "`config/fusiones_revisadas.yaml` con `decision: separar`."
+        f"{ui.plural(vista.height, 'fusión', 'fusiones')}, de menor a mayor similitud (las más dudosas primero). "
+        "«Registro» es lo que trajo cada fuente."
+    )
+    st.caption(
+        "Para deshacer una, agrega sus dos textos (Texto A y Texto B) a `config/fusiones_revisadas.yaml` con "
+        "`decision: separar` y corre `make silver` y `make gold`."
     )
     ui.tabla(
         vista.select(
@@ -176,4 +230,5 @@ def _fusiones() -> None:
             "item_b",
         ),
         key="fusiones_detalle",
+        ayudas=AYUDAS,
     )

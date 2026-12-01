@@ -5,7 +5,7 @@ import streamlit as st
 
 from daii.explorar import datos, ui
 
-RESUMEN = {"publicacion": "Publicaciones", "proyecto": "Proyectos", "tesis": "Tesis", "dictacion": "Cursos"}
+RESUMEN = {"publicacion": "Publicaciones", "proyecto": "Proyectos", "tesis": "Tesis", "dictacion": "Docencia"}
 CABECERA = {"perfil"}  # va en la cabecera de la ficha, no en pestañas
 
 
@@ -59,10 +59,17 @@ def _capas(slug: str, tipo: str) -> None:
         required=True,
         key=f"capa_{tipo}",
         format_func=lambda c: f"{c} · {filas[c].height}",
+        help=(
+            "Gold: lo publicado. Silver: ya normalizado y sin duplicados. "
+            "Bronze: tal como lo dijo cada fuente. El número es la cantidad de filas."
+        ),
     )
     df = ui.procedencia_al_final(filas[capa].drop([c for c in ("persona", "tipo") if c in filas[capa].columns]))
+    if filas[capa].is_empty():
+        st.caption(f"No hay filas de este tipo para esta persona en {capa}.")
+        return
     if capa == "bronze":
-        st.caption("Ítems del run en uso de cada spider, tal como los dijo la fuente.")
+        st.caption("Ítems del run que usa silver para cada spider, tal como los dijo la fuente.")
     if capa != "silver":
         ui.tabla(df, key=f"t_{slug}_{tipo}_{capa}")
         return
@@ -72,7 +79,10 @@ def _capas(slug: str, tipo: str) -> None:
         origen = datos.origen({**fila, "persona": slug}, tipo)
         st.subheader("Origen en bronze")
         if origen.is_empty():
-            st.caption("No se encontró el ítem bronze: el run en uso ya no es el que alimentó esta versión de silver.")
+            st.caption(
+                "No se encontró el ítem de bronze: el run que usa silver ya no es el que alimentó esta versión. "
+                "Vuelve a preparar silver con `make silver`."
+            )
         else:
             ui.tabla(ui.procedencia_al_final(origen.drop("persona", "tipo")), key=f"o_{slug}_{tipo}")
 
@@ -86,7 +96,7 @@ def _ficha(a: dict, pipeline: bool) -> None:
         st.caption("Sin datos publicados de: " + ", ".join(vacios) + ".")
     if not tipos:
         return
-    for tab, tipo in zip(st.tabs([f"{datos.TIPOS[t][0]} {conteos[t]}" for t in tipos]), tipos, strict=True):
+    for tab, tipo in zip(st.tabs([f"{datos.TIPOS[t][0]} ({conteos[t]})" for t in tipos]), tipos, strict=True):
         with tab:
             if pipeline:
                 _capas(a["id"], tipo)
@@ -111,13 +121,18 @@ def pagina() -> None:
         return
     nombres = dict(gente.select("id", "nombre").iter_rows())
     actual = st.query_params.get("persona")
+    if actual and actual not in nombres:
+        st.warning(f"No hay ningún académico con el identificador «{actual}». Elige uno de la lista.")
     st.session_state["persona"] = actual if actual in nombres else None
     if st.session_state["persona"]:
         volver, buscar = st.columns([1, 2], vertical_alignment="center")
         volver.button("Todos los académicos", icon=":material/arrow_back:", type="tertiary", on_click=_ir, args=(None,))
     else:
         st.title("Académicos")
-        st.caption(f"{gente.height} académicos en la versión publicada. Busca por nombre o elige una fila.")
+        st.caption(
+            f"{ui.plural(gente.height, 'académico', 'académicos')} en la versión publicada. "
+            "Busca por nombre o elige una fila."
+        )
         buscar = st.container()
     buscar.selectbox(
         "Académico/a",

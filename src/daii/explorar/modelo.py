@@ -22,6 +22,16 @@ TIPOS_PY = {
     "dict[str, str]": "diccionario",
 }
 TIPOS_SQL = {"VARCHAR": "texto", "INTEGER": "entero", "FLOAT": "decimal", "BOOLEAN": "sí/no"}
+DECISIONES = """
+- Solo los académicos tienen una fila propia. Los coautores y los estudiantes quedan como texto, porque todavía no
+  hace falta identificarlos.
+- Las organizaciones de las afiliaciones también quedan como texto. Falta unificarlas en una tabla de organizaciones.
+- Las obras compartidas (publicación, proyecto, tesis, curso, producto) tienen una clave estable (DOI, código o un
+  identificador generado) y se enlazan con cada académico mediante una tabla puente. Así se puede ver quiénes
+  colaboran.
+- Toda fila tiene «evidencia»: los ítems de bronze (lo que dijo cada fuente) que la respaldan. Cuando se unen dos
+  filas repetidas, se juntan sus evidencias.
+"""
 OPERACION = {"scraperun", "datarelease"}  # tablas de operación del pipeline, sin relaciones con los datos
 AZUL, BORDE, TENUE = "#324366", "#c9cfdc", "#5b5858"  # DESIGN.md
 
@@ -80,7 +90,8 @@ def _diagrama() -> str:
             for c in claves
         )
         if resto:
-            filas += f'<TR><TD ALIGN="LEFT"><FONT COLOR="{TENUE}">+{resto} campos</FONT></TD></TR>'
+            mas = "campo" if resto == 1 else "campos"
+            filas += f'<TR><TD ALIGN="LEFT"><FONT COLOR="{TENUE}">+{resto} {mas}</FONT></TD></TR>'
         nodos.append(
             f'{nombre} [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" COLOR="{BORDE}">'
             f'<TR><TD BGCOLOR="{AZUL}"><FONT COLOR="white"><B>{nombre}</B></FONT></TD></TR>{filas}</TABLE>>];'
@@ -97,13 +108,18 @@ def _diagrama() -> str:
 
 def _gold() -> None:
     st.caption(
-        "Tablas de la base publicada y cómo se relacionan. Las entidades compartidas (publicación, proyecto, tesis, "
-        "curso, producto) se unen a cada académico por una tabla puente. Las flechas apuntan a la tabla referida."
+        "Tablas de la base publicada y cómo se relacionan. Cada caja es una tabla, con sus claves (en negrita, la "
+        "clave propia). Las obras compartidas (publicación, proyecto, tesis, curso, producto) se unen a cada "
+        "académico por una tabla puente. Cada flecha sale de una tabla y apunta a la tabla que referencia."
     )
     st.graphviz_chart(_diagrama(), width="content")
-    st.caption("Fuera del diagrama, tablas de operación del pipeline: " + ", ".join(sorted(OPERACION)) + ".")
+    st.caption(
+        "Fuera del diagrama quedan las tablas con el estado del pipeline: "
+        + ", ".join(sorted(OPERACION))
+        + ". Debajo puedes ver todos los campos de cada tabla."
+    )
     with st.expander("Decisiones y simplificaciones del modelo"):
-        st.markdown(inspect.getdoc(models) or "")
+        st.markdown(DECISIONES)
     clases = _clases_gold()
     # la base publicada puede ser más vieja que el código: contar solo las tablas que existen
     existentes = datos.gold_sql("SELECT name FROM sqlite_master WHERE type = 'table'")
@@ -112,8 +128,9 @@ def _gold() -> None:
     tabla = st.selectbox(
         "Tabla",
         sorted(clases),
-        format_func=lambda t: f"{t} · {filas[t]:,} filas".replace(",", ".") if t in filas else t,
+        format_func=lambda t: f"{t} · {ui.plural(filas[t], 'fila', 'filas')}".replace(",", ".") if t in filas else t,
         key="modelo_tabla",
+        help="El número es la cantidad de filas que tiene hoy la tabla en la versión publicada.",
     )
     if doc := clases[tabla].__dict__.get("__doc__"):  # solo el propio: getdoc heredaría el de pydantic
         st.markdown(inspect.cleandoc(doc))
@@ -135,8 +152,8 @@ def _tipo_python(anotacion: object) -> str:
 
 def _bronze() -> None:
     st.caption(
-        "Contrato de los ítems que emiten los spiders (`bronze/items.py`). Un ítem con campos fuera del contrato se "
-        "descarta y quality lo reporta."
+        "Bronze guarda lo que dijo cada fuente. Aquí está el contrato de los ítems que emiten los spiders "
+        "(`bronze/items.py`): un ítem con campos fuera del contrato se descarta y el chequeo de calidad lo reporta."
     )
     clases = MODELOS
     tipo = st.selectbox("Tipo de ítem", list(clases), format_func=_etiqueta, key="modelo_bronze")
@@ -160,7 +177,10 @@ def _silver() -> None:
     if not archivos:
         st.info("No hay silver todavía: `make silver` lo prepara desde bronze.", icon=":material/database:")
         return
-    st.caption(f"Esquema de los parquet de `{directorio.relative_to(datos.BRONZE.parent)}`.")
+    st.caption(
+        "Silver son los datos ya normalizados y sin duplicados, antes de armar la base publicada. "
+        f"Esquema de los parquet de `{directorio.relative_to(datos.BRONZE.parent)}`."
+    )
     nombre = st.selectbox(
         "Tabla", sorted((a.stem for a in archivos), key=_etiqueta), format_func=_etiqueta, key="modelo_silver"
     )
