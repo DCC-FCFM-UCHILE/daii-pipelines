@@ -100,7 +100,7 @@ Una sola, para todos, en `NIVELES` de `src/daii/config.py` (no hay orden por per
 3. si no tiene ninguna de las anteriores, el resto (`orcid`, `ucurriculum`, `dblp`, `openalex`, `anid`).
 
 La misma regla decide qué fuentes están **activas por defecto**: solo el nivel más prioritario que la persona tenga.
-Por ejemplo, quien tiene sitio personal y ORCID solo corre su sitio; quien tiene portafolio y ORCID, solo el
+Por ejemplo, quien tiene un spider de sitio personal y ORCID solo corre su sitio; quien tiene portafolio y ORCID, solo el
 portafolio; quien solo tiene ORCID, corre `orcid` y `openalex`.
 
 `config/fuentes_personalizadas.yaml` (`<slug>: [spiders]`, solo excepciones; no copiar ahí el valor por defecto) la
@@ -134,7 +134,7 @@ Reglas:
   cuando sea obvio, separar campos (título/venue/año). Lo demás va en silver.
 - Declarar `expect = {"tipo": mínimo}` con los mínimos que una corrida sana debe traer (con margen, por ejemplo
   ~50% de lo que hay hoy). Es la alarma principal cuando un sitio cambia de estructura.
-- Usar Playwright (`meta={"playwright": True}`) solo si hace falta JS: hoy, `portafolio` (una SPA). Ante un desafío
+- Usar Playwright (`meta={"playwright": True}`) solo si hace falta JS: hoy, `portafolio` (una SPA) y `sitio_susana_mondschein`. Ante un desafío
   anti-bot, buscar la API oficial: DBLP bloquea navegadores headless con Anubis, así que `dblp.py` consulta su
   endpoint SPARQL.
 - Logs con `daii.log.logger` y un `evento` (ver "Logs"), nunca `self.logger` ni `print`. Si el problema debe alertar,

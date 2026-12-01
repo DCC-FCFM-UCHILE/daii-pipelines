@@ -13,7 +13,7 @@ def _diff(anterior: str, posterior: str) -> dict:
 
 
 def _detalle(m: dict) -> None:
-    st.subheader(f"Versión del {ui.fecha_run(m['build_id'])}")
+    st.subheader(f"Versión del {ui.version(m['build_id'])}")
     commit = (m.get("commit") or "desconocido")[:10] + (" con cambios sin commitear" if m.get("dirty") else "")
     st.caption(f"ID: {m['build_id']}. Se preparó con el commit {commit} del código.")
     corridas = pl.DataFrame(m.get("runs", []))
@@ -46,10 +46,10 @@ def _comparar(publicables: list[str]) -> None:
         return
     izquierda, derecha = st.columns(2)
     anterior = izquierda.selectbox(
-        "Versión anterior", publicables, index=len(publicables) - 2, key="diff_a", format_func=ui.fecha_run
+        "Versión anterior", publicables, index=len(publicables) - 2, key="diff_a", format_func=ui.version
     )
     posterior = derecha.selectbox(
-        "Versión posterior", publicables, index=len(publicables) - 1, key="diff_b", format_func=ui.fecha_run
+        "Versión posterior", publicables, index=len(publicables) - 1, key="diff_b", format_func=ui.version
     )
     if anterior == posterior:
         st.caption("Elige dos versiones distintas para compararlas.")

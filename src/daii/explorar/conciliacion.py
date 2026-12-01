@@ -10,7 +10,7 @@ from daii.silver.dedup import TITULO_MIN_PALABRAS
 
 FLUJO = """
 flowchart LR
-    B["Bronze: lo que dijo cada fuente<br/>(último run sin problemas, ok,<br/>de cada spider)"] --> S1
+    B["Bronze: lo que dijo cada fuente<br/>(último run en estado ok<br/>de cada spider)"] --> S1
     subgraph Silver["Silver: persona por persona"]
         S1["Las filas idénticas de<br/>distintas fuentes se dejan una vez"]
         S2["Los registros escritos distinto<br/>se unen en una fila; cada campo<br/>sale de la fuente más prioritaria"]

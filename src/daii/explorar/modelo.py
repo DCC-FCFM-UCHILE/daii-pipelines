@@ -22,6 +22,7 @@ TIPOS_PY = {
     "dict[str, str]": "diccionario",
 }
 TIPOS_SQL = {"VARCHAR": "texto", "INTEGER": "entero", "FLOAT": "decimal", "BOOLEAN": "sí/no"}
+# Versión en lenguaje llano del docstring de gold/models.py: si uno cambia, actualizar el otro.
 DECISIONES = """
 - Solo los académicos tienen una fila propia. Los coautores y los estudiantes quedan como texto, porque todavía no
   hace falta identificarlos.
@@ -128,7 +129,7 @@ def _gold() -> None:
     tabla = st.selectbox(
         "Tabla",
         sorted(clases),
-        format_func=lambda t: f"{t} · {ui.plural(filas[t], 'fila', 'filas')}".replace(",", ".") if t in filas else t,
+        format_func=lambda t: f"{t} · {ui.plural(filas[t], 'fila', 'filas')}" if t in filas else t,
         key="modelo_tabla",
         help="El número es la cantidad de filas que tiene hoy la tabla en la versión publicada.",
     )

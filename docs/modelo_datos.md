@@ -5,7 +5,7 @@ Objetivo: que la Dirección Académica, de Investigación e Innovación (DAII) p
 > **Estado.** Este documento describe el modelo **objetivo**. Lo que el pipeline publica hoy es un subconjunto,
 > definido en [`src/daii/gold/models.py`](../src/daii/gold/models.py), que es la referencia de lo implementado; ver
 > [«Implementación actual (gold)»](#9-implementación-actual-gold). Donde difieren, la nota **Hoy:** dice qué hay. En
-> resumen: no existen `PERSONA`, `ORGANIZACION`, `VENUE`, `AUTORIA`, `INSTRUMENTO` ni `FUENTE`. Solo los académicos
+> resumen: no existen, entre otras, `PERSONA`, `ORGANIZACION`, `VENUE`, `AUTORIA`, `INSTRUMENTO` ni `FUENTE`. Solo los académicos
 > son filas propias (`Academico`); coautores, estudiantes, organizaciones y venues quedan como texto.
 
 Construido a partir de los sitios de ejemplo (Bravo-Marquez, Toro, Ruiz del Solar, López Moncada, Förster, Verschae, Silva, Orchard) y de la ficha institucional del DCC de Cerda. Lo que aparece en esos sitios y define el modelo:
@@ -32,8 +32,13 @@ Construido a partir de los sitios de ejemplo (Bravo-Marquez, Toro, Ruiz del Sola
 
 1. **Usamos `PERSONA` para todos y `ACADEMICO` como extensión.** Los coautores externos, los estudiantes tesistas y los co-PI de otras universidades también son personas. Así una autoría, una tesis o un proyecto apuntan siempre a `PERSONA`, y el dashboard filtra por `ACADEMICO` cuando corresponde. Esto permite armar redes de colaboración (por ejemplo Silva ↔ Orchard) sin duplicar datos. *Hoy:* solo hay `Academico` (su id es el `slug` de `config/academicos.yaml`); las tablas puente apuntan a él y los coautores van como texto en `Publicacion.autores`.
 2. **Una sola tabla `ORGANIZACION` con `tipo` y `padre_id`.** Cubre universidades, facultades, departamentos, centros, institutos Milenio, laboratorios, agencias (ANID, CORFO), empresas y sociedades (IEEE, PHM Society). *Hoy:* no existe; las organizaciones son texto (`Afiliacion.organizacion`).
-3. **Trazabilidad en todo.** Toda fila extraída lleva `fuente_id` (→ `FUENTE`), `extraido_en` y `confianza`. El dato puede venir de un scrapeo, de una API (ORCID/OpenAlex) o de ingreso manual. *Hoy:* gold no tiene `fuente_id`; usa `Evidencia` por fila y campo (ver §9). Cuando dos fuentes no coinciden, gana la de mayor nivel en `NIVELES` (`src/daii/config.py`, ver README «Fuentes»). La validación humana (`verificado`) es diseño pendiente; hoy solo se puede decidir una fusión o una separación en `config/fusiones_revisadas.yaml`.
-4. **Deduplicación en silver, con identificadores primero.** Se une por identificador cuando existe (DOI de la publicación, código del proyecto, ORCID de `config/academicos.yaml`) y, si no, por reglas por tipo de registro: título normalizado, similitud textual y año. Toda la lógica vive en `src/daii/silver/dedup.py` y cada unión heurística queda en la tabla `fusion` (regla y similitud) para auditarla; las dudosas quedan en `candidato_fusion`. Las reglas están en el README, sección «Deduplicación». *Hoy:* no se deduplica por ROR ni por ISSN/ISBN porque no existen `ORGANIZACION` ni `VENUE`.
+3. **Trazabilidad en todo.** Toda fila extraída lleva `fuente_id` (→ `FUENTE`), `extraido_en` y `confianza`. El dato puede venir de un scrapeo, de una API (ORCID/OpenAlex) o de ingreso manual.
+   - *Hoy:* gold no tiene `fuente_id`; usa `Evidencia` por fila y campo (ver §9).
+   - Cuando dos fuentes no coinciden, gana la de mayor nivel en `NIVELES` (`src/daii/config.py`, ver README «Fuentes»).
+   - La validación humana (`verificado`) es diseño pendiente; hoy solo se puede decidir una fusión o una separación en `config/fusiones_revisadas.yaml`.
+4. **Deduplicación en silver, con identificadores primero.** Se une por identificador cuando existe (DOI de la publicación, código del proyecto, ORCID de `config/academicos.yaml`) y, si no, por reglas por tipo de registro: título normalizado, similitud textual y año.
+   - Toda la lógica vive en `src/daii/silver/dedup.py` y cada unión heurística queda en la tabla `fusion` (regla y similitud) para auditarla; las dudosas quedan en `candidato_fusion`. Las reglas están en el README, sección «Deduplicación».
+   - *Hoy:* no se deduplica por ROR ni por ISSN/ISBN porque no existen `ORGANIZACION` ni `VENUE`.
 5. **Usamos catálogos y no texto libre** donde el dashboard agrega: jerarquía, tipo de publicación, instrumento de financiamiento, área (OCDE/FORD) y nivel de tesis. En gold, los datos guardan el código y la tabla `CATALOGO(campo, codigo, nombre)` trae el nombre que se muestra. Se edita en `config/catalogos.yaml`.
 
 ---
@@ -515,7 +520,7 @@ publicaciones.
 Cada pregunta indica si el modelo implementado ya la responde (*hoy: sí, parcial o no*).
 
 - ¿Cuántas publicaciones WoS/Scopus Q1 tuvo cada departamento o área en los últimos 5 años? → `PUBLICACION` × `AUTORIA` × `ACADEMICO.unidad_principal_id` × `VENUE`. *Hoy: parcial.* Hay `indexada_wos`, `indexada_scopus` y la unidad, pero no hay cuartil (no existe `VENUE`).
-- ¿Quiénes tienen un Fondecyt vigente como IR y cuánto suman los montos? → `PROYECTO` × `PARTICIPACION_PROYECTO` × `INSTRUMENTO`. *Hoy: parcial.* `Proyecto` trae instrumento, años y `rol`, pero el monto es texto y el rol depende de la fuente.
+- ¿Quiénes tienen un Fondecyt vigente como IR y cuánto suman los montos? → `PROYECTO` × `PARTICIPACION_PROYECTO` × `INSTRUMENTO`. *Hoy: parcial.* `Proyecto` trae instrumento y años, y `ParticipacionProyecto` el `rol`, pero el monto es texto y el rol depende de la fuente.
 - ¿Qué académicos colaboran entre sí, dentro o fuera de su departamento? → `AUTORIA` y `PARTICIPACION_PROYECTO` (grafo persona–persona). *Hoy: parcial.* Las tablas puente unen a los académicos de la lista; los coautores externos son texto.
 - ¿Cuántas tesis de doctorado o magíster guía cada académico? → `DIRECCION_TESIS` × `TESIS`. *Hoy: sí.*
 - ¿Quiénes trabajan en IA, astro o energía y en qué centros participan? → `ACADEMICO_AREA` + `AFILIACION`. *Hoy: parcial.* Áreas y organizaciones son texto sin normalizar.
@@ -537,7 +542,7 @@ La columna **Hoy** dice qué spider la usa; «—» es una fuente identificada q
 | Ejemplo por depto. (DCC) | http://ingenieria.uchile.cl/sobre-la-fcfm/organizacion/personas/cuerpo-academico/ciencias-de-la-computacion | Ficha individual (`?qui_id=`) | HTML | — |
 | Portafolio académico U. de Chile | https://portafolio-academico.uchile.cl/perfil/{id}-{nombre} | Nombramientos, cargos, docencia U-Campus, publicaciones con indexación WoS/Scopus, proyectos, tesis y extensión | HTML (SPA: Playwright y paginación por clics) | `portafolio` |
 | IDIA – Iniciativa de Datos e IA | https://idia.uchile.cl/ | Académicos IDIA | HTML | — |
-| **DCC – fichas de académicos** | https://dcc.uchile.cl/nosotros/academicos/ → https://dcc.uchile.cl/nosotros/academico/{slug}/ | **La mejor fuente estructurada:** nombramiento, grados, cursos por semestre (últimos 7 años), tesis guiadas, proyectos y publicaciones. El índice enlaza a decenas de fichas; hoy 8 de los 38 académicos de `config/academicos.yaml` tienen `ucurriculum` | HTML | `ucurriculum` |
+| **DCC – fichas de académicos** | https://dcc.uchile.cl/nosotros/academicos/ → https://dcc.uchile.cl/nosotros/academico/{slug}/ | **La mejor fuente estructurada:** nombramiento, grados, cursos por semestre (últimos 7 años), tesis guiadas, proyectos y publicaciones. El índice enlaza a decenas de fichas; solo algunos académicos de `config/academicos.yaml` tienen `ucurriculum` | HTML | `ucurriculum` |
 | U-Cursos (público) | http://www.u-cursos.cl/ingenieria/{codigo}/ | Página y programa de cada curso | HTML | — |
 | uPapers DCC | https://upapers.dcc.uchile.cl/ | Publicaciones del DCC | HTML | — |
 | DCC – Fondecyt/Fondef/Laboratorios | https://dcc.uchile.cl/ (menú Investigación) | Proyectos y laboratorios del depto. | HTML | — |

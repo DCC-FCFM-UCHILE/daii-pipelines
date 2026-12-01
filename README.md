@@ -5,12 +5,15 @@ de la FCFM, Universidad de Chile. El pipeline guarda los datos tal como llegan d
 y deduplica (`silver`) y publica una base SQLite (`gold`). El explorador local (`daii explorar`) permite consultar las
 tres capas.
 
-Cuatro términos que se repiten:
+Cinco términos que se repiten:
 
 - **Spider:** programa que extrae los datos de una fuente (ORCID, OpenAlex, el sitio de una persona…).
 - **Run:** una ejecución de un spider. Deja sus archivos en `data/bronze/<spider>/<run_id>/`.
 - **Quality:** evaluación automática de cada run. El resultado es `ok`, `warn` (revisar) o `fail` (no se publica).
 - **Flow:** el pipeline completo orquestado con Prefect: bronze → quality → silver → gold.
+- **Versión (`build_id`):** conjunto de datos de silver preparado en un momento dado; `gold` publica una de ellas.
+
+Más documentación:
 
 - Modelo conceptual: [`docs/modelo_datos.md`](docs/modelo_datos.md)
 - Guía para contribuir y para agentes de código: [`AGENTS.md`](AGENTS.md)
@@ -31,7 +34,7 @@ uv run daii explorar
 último run `ok` de ese spider.
 
 Abre <http://localhost:8501> para consultar los datos. El explorador parte en el modo **DAII** (datos publicados); el
-selector «Modo» de la barra lateral cambia a **Pipeline** (bronze, silver, fuentes, runs, versiones y logs).
+selector «Modo» de la barra lateral cambia a **Pipeline** (bronze, silver, fuentes, runs, fusiones, versiones y logs).
 Para configurar alertas por correo o usar una clave de OpenAlex, ejecuta `make env` y edita `.env`.
 
 ### Ejecución y depuración
@@ -46,7 +49,7 @@ uv run scrapy crawl sitio_marcos_orchard -a persona=marcos-orchard
 Un run directo con `scrapy crawl` queda sin evaluar (no pasa por quality) y sirve para depurar el spider.
 
 Para publicar con los datos ya recopilados, ejecuta `uv run daii silver`: imprime el `build_id` del candidato. Pásalo
-a `uv run daii gold --build-id <build_id>`. Si no lo anotaste, `uv run daii versions` lista los `build_id`.
+a `uv run daii gold --build-id <build_id>`. Si no lo anotaste, `uv run daii versions` lista los `build_id`. Sin `--build-id`, `uv run daii gold` publica el último candidato.
 
 `make check` corre lint, tipos y tests. Antes de subir cambios, `AGENTS.md` pide además
 `uv run pre-commit run --all-files`. Consulta los demás atajos con `make help`.
@@ -212,8 +215,8 @@ es el DOI real, si no el de arXiv, si no `t:<título>`. El tipo prefiere la vers
   pendientes).
 
 **Revisar candidatos.** Los pares pendientes quedan en `candidato_fusion`, junto con su similitud y las palabras
-añadidas. En el explorador, abre **Pipeline → Fusiones → Candidatos** y copia `texto_a` y `texto_b` a
-`config/fusiones_revisadas.yaml`. Según la tabla, esos textos pueden ser títulos, organizaciones, nombres, grados o URL.
+añadidas. En el explorador, abre **Pipeline → Fusiones → Candidatos por decidir** y copia las columnas «Texto A» y «Texto B» como `a` y `b` en
+`config/fusiones_revisadas.yaml` (el formato está en la cabecera del archivo). Según la tabla, esos textos pueden ser títulos, organizaciones, nombres, grados o URL.
 
 - `decision: fusionar` aprueba el par para la regla que lo propuso. Si se aplica la unión, queda registrada como `revisada`.
 - `decision: separar` impide que las reglas agrupen esos textos, incluso a través de una tercera fila. Las uniones

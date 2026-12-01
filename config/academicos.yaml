@@ -2,10 +2,11 @@
 #   slug    identificador estable de la persona en todas las capas (no cambiarlo).
 #   nombre  nombre completo, tal como se muestra.
 #   unidad  código del departamento (DCC, DII…); su nombre completo está en config/catalogos.yaml.
-#   perfiles  enlaces o identificadores de la persona. Cada clave activa una fuente para ella:
+#   perfiles  enlaces o identificadores de la persona. Estas claves activan una fuente para ella:
 #     orcid, dblp (pid), openalex (ID de autor; opcional, si falta se busca por ORCID),
-#     ucurriculum, portafolio, cmm, cr2, anid (fichas en sitios institucionales),
-#     sitio (sitio personal) y cv (PDF del currículum, usado por el scraper del sitio).
+#     ucurriculum, portafolio, cmm, cr2, anid (fichas en sitios institucionales).
+#     sitio es la URL de su sitio personal (corre su scraper `sitio_<slug>`, si existe) y
+#     cv es el PDF del currículum que ese scraper lee; no activan nada por sí solos.
 #     scholar, github y linkedin son solo enlaces informativos: ningún spider los lee.
 # Qué fuentes se usan por defecto y cuál gana al combinarlas: `NIVELES` en src/daii/config.py.
 # Las excepciones por persona están en config/fuentes_personalizadas.yaml.

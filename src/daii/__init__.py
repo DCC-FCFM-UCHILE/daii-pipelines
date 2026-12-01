@@ -95,6 +95,10 @@ def main() -> None:
             try:
                 aceptar(args.spider, args.run_id)
             except FileNotFoundError:
+                from daii.config import BRONZE
+
+                if (BRONZE / args.spider / args.run_id).is_dir():
+                    p.exit(1, f"daii: el run {args.spider}/{args.run_id} no tiene quality.json (sin evaluar).\n")
                 p.exit(1, f"daii: no existe el run {args.spider}/{args.run_id} (mira data/bronze/{args.spider}/).\n")
             except (OSError, ValueError) as error:
                 p.exit(1, f"daii: no se pudo aceptar el run: {error}\n")

@@ -79,9 +79,9 @@ with st.sidebar:
             st.page_link(pagina)
     publicada = datos.release()
     if publicada and modo == "Pipeline":
-        st.caption(f"Versión publicada {publicada['build_id'][:15]}, {ui.fecha_run(publicada['build_id'])}")
+        st.caption(f"Versión publicada {publicada['build_id'][:15]}, {ui.fecha_iso(publicada['published_at'])}")
     elif publicada:
-        st.caption(f"Datos publicados el {ui.fecha_run(publicada['build_id'])}")
+        st.caption(f"Datos publicados el {ui.fecha_iso(publicada['published_at'])}")
     elif datos.GOLD_DB.exists():
         st.caption("Datos publicados antes de que existiera el registro de versiones.")
 

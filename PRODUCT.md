@@ -11,7 +11,7 @@ Se abre con `uv run daii explorar` (o `make explorar`) en <http://localhost:8501
 | Modo | Quién | Qué necesita | Ve |
 |---|---|---|---|
 | **DAII** | Personal de la Dirección Académica, de Investigación e Innovación; no técnico | Consultar a un/a académico/a y la producción de la facultad, con confianza en el dato | Solo los datos publicados (gold), con el contacto de cada académico visible. Las páginas de Pipeline le piden cambiar de modo |
-| **Pipeline** | Equipo de datos que mantiene los scrapers | Configurar las fuentes por académico, verificar su salud y rastrear el origen de los datos | Las tres capas, configuración de fuentes, salud de runs, versiones/diff, logs |
+| **Pipeline** | Equipo de datos que mantiene los scrapers | Configurar las fuentes por académico, verificar su salud y rastrear el origen de los datos | Las tres capas, configuración de fuentes, salud de runs, fusiones del deduplicador, versiones/diff, logs |
 
 ## Tareas principales
 
@@ -20,7 +20,7 @@ Se abre con `uv run daii explorar` (o `make explorar`) en <http://localhost:8501
 3. Ver resúmenes por tipo y capa: producción en el tiempo; en modo Pipeline, además cobertura por fuente, calidad de campos y filas por capa.
 4. (Pipeline) Saber qué spider falló, desde cuándo, y qué run alimenta lo publicado.
 5. (Pipeline) Comparar dos versiones publicadas y leer los logs de un run.
-6. Entender el modelo de datos: tablas gold y sus relaciones (ambos modos); contrato bronze y esquema silver (Pipeline).
+6. Entender el modelo de datos y cómo se combinan las fuentes: tablas gold y sus relaciones, y la página «Combinación de fuentes» (ambos modos); contrato bronze y esquema silver (Pipeline).
    Se genera desde el código (modelos gold y bronze, parquet de silver), así que sigue al pipeline.
 
 ## Tono y principios

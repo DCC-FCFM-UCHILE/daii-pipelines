@@ -27,6 +27,14 @@ def fecha_run(run_id: str, *, corta: bool = False) -> str:
         return run_id
 
 
+def fecha_iso(texto: str) -> str:
+    """`2026-11-23T18:52:12+00:00` → `23/11/2026 18:52 UTC` (published_at de la versión publicada)."""
+    try:
+        return datetime.fromisoformat(texto).astimezone(UTC).strftime("%d/%m/%Y %H:%M UTC")
+    except ValueError:
+        return texto
+
+
 ACENTOS = {
     "anio": "año",
     "titulo": "título",
@@ -141,6 +149,11 @@ def tabla(
     )
     filas = [i for i in evento.selection.rows if i < df.height]  # la selección sobrevive a cambios de datos
     return df.row(filas[0], named=True) if filas else None
+
+
+def version(build_id: str) -> str:
+    """Fecha de preparación más el inicio del id: dos versiones del mismo minuto no se confunden."""
+    return f"{fecha_run(build_id)} · {build_id[:15]}"
 
 
 def sin_gold() -> None:

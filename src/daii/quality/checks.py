@@ -76,7 +76,7 @@ def check(spider: str, run: Path) -> dict:
     if not stats:
         fails.append("sin stats.json: el proceso de Scrapy se cayó")
     elif stats.get("finish_reason") != "finished":
-        fails.append(f"Scrapy terminó antes de tiempo (finish_reason={stats.get('finish_reason')})")
+        fails.append(f"Scrapy no terminó con normalidad (finish_reason={stats.get('finish_reason')})")
     if not got:
         fails.append("0 ítems")
     omitidas = set(stats.get("daii/personas_omitidas", []))
