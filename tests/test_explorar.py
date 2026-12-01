@@ -30,6 +30,7 @@ def data(tmp_path, monkeypatch):
     ):
         monkeypatch.setattr(module, field, value)
     st.cache_data.clear()
+    config.guardar_fuentes("aidan-hogan", ["orcid"], ["orcid", "sitio_aidan_hogan"])  # el defecto sería solo su sitio
 
     def run(name: str, areas: list[str]) -> None:
         directory = bronze / "orcid" / name

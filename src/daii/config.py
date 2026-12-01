@@ -14,6 +14,12 @@ BRONZE, SILVER, GOLD = DATA / "bronze", DATA / "silver", DATA / "gold"
 GOLD_DB = GOLD / "daii.sqlite"
 FUENTES = ROOT / "config" / "fuentes"
 
+# Niveles de fuente, del más al menos prioritario. Una sola regla para conciliar (gana el nivel más alto) y para
+# decidir qué fuentes están activas por defecto (solo el nivel más alto que la persona tenga). `sitio` es cualquier
+# `sitio_<slug>`; `cmm` y `cr2` son las páginas de los centros. Dentro de un nivel manda el orden escrito.
+NIVELES = (("sitio", "cmm", "cr2"), ("portafolio",), ("orcid", "ucurriculum", "dblp", "openalex", "anid"))
+ORDEN = [fuente for nivel in NIVELES for fuente in nivel]
+
 
 def academicos() -> list[dict]:
     return yaml.safe_load((ROOT / "config" / "academicos.yaml").read_text())
@@ -51,8 +57,35 @@ def fuentes_disponibles(persona: dict, spiders: Collection[str]) -> set[str]:
     return perfiles.intersection(spiders)
 
 
+def _clave(spider: str) -> str:
+    return "sitio" if spider.startswith("sitio_") else spider
+
+
+def nivel_fuente(spider: str) -> int:
+    """Índice en `NIVELES`; una fuente fuera de ellos queda después del último."""
+    return next((i for i, nivel in enumerate(NIVELES) if _clave(spider) in nivel), len(NIVELES))
+
+
+def prioridad_fuente(spider: str) -> int:
+    """Menor = más confiable. Una fuente fuera de `ORDEN` va al final."""
+    clave = _clave(spider)
+    return ORDEN.index(clave) if clave in ORDEN else len(ORDEN)
+
+
+def fuentes_por_defecto(persona: dict, spiders: Collection[str]) -> set[str]:
+    """Sin archivo en config/fuentes: solo las fuentes del nivel más prioritario que la persona tenga."""
+    disponibles = fuentes_disponibles(persona, spiders)
+    mejor = min(map(nivel_fuente, disponibles), default=0)
+    return {s for s in disponibles if nivel_fuente(s) == mejor}
+
+
+def fuentes_activas(spiders: Collection[str]) -> dict[str, set[str]]:
+    """Fuentes activas de cada persona: su archivo en config/fuentes si existe, si no el valor por defecto."""
+    return {a["slug"]: fuentes_por_defecto(a, spiders) for a in academicos()} | fuentes_configuradas()
+
+
 def fuentes_configuradas() -> dict[str, set[str]]:
-    """Lee las selecciones actuales. Sin archivo, se usan todas las fuentes disponibles."""
+    """Lee los archivos de config/fuentes (solo las personas que tienen uno)."""
     seleccion = {}
     for archivo in sorted(FUENTES.glob("*.yaml")):
         config = yaml.safe_load(archivo.read_text(encoding="utf-8"))

@@ -4,7 +4,14 @@ import streamlit as st
 import yaml
 
 from daii.bronze import all_spiders
-from daii.config import academicos, catalogos, fuentes_configuradas, fuentes_disponibles, guardar_fuentes
+from daii.config import (
+    academicos,
+    catalogos,
+    fuentes_activas,
+    fuentes_disponibles,
+    fuentes_por_defecto,
+    guardar_fuentes,
+)
 
 
 def pagina() -> None:
@@ -22,18 +29,27 @@ def pagina() -> None:
         st.info("Configura un perfil compatible o un scraper de sitio personal para este académico.")
         return
     try:
-        activas = fuentes_configuradas().get(slug, opciones)
+        activas = fuentes_activas(spiders)[slug]
     except (OSError, ValueError, yaml.YAMLError) as error:
         st.error(f"Revisa los archivos en `config/fuentes/`: {error}")
         return
     nombres = catalogos()["itembronze.spider"]
+
+    def legible(spider: str) -> str:
+        return "Sitio personal y CV" if spider.startswith("sitio_") else nombres.get(spider, spider)
+
+    defecto = ", ".join(map(legible, sorted(fuentes_por_defecto(personas[slug], spiders))))
+    st.caption(
+        "Por defecto solo se activa el nivel más prioritario que tenga: página personal o del centro; si no, "
+        f"portafolio; si no, las demás. Para este académico: {defecto}."
+    )
     with st.form(f"fuentes_{slug}"):
         elegidas = st.multiselect(
             "Fuentes activas",
             sorted(opciones),
             default=sorted(activas & opciones),
             key=f"fuentes_activas_{slug}",
-            format_func=lambda s: "Sitio personal y CV" if s.startswith("sitio_") else nombres.get(s, s),
+            format_func=legible,
             help="Deja la lista vacía para desactivar todas las fuentes de este académico.",
         )
         guardar = st.form_submit_button("Guardar fuentes", type="primary")

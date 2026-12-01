@@ -6,8 +6,9 @@ from uuid import uuid4
 
 from scrapy import Request
 
+from daii.bronze import all_spiders
 from daii.bronze.spiders.base import redact
-from daii.config import BRONZE, fuentes_configuradas
+from daii.config import BRONZE, fuentes_activas
 
 
 class FuentesMiddleware:
@@ -22,7 +23,7 @@ class FuentesMiddleware:
 
     async def process_start(self, start):
         spider = self.crawler.spider.name
-        excluidas = {slug for slug, fuentes in fuentes_configuradas().items() if spider not in fuentes}
+        excluidas = {slug for slug, fuentes in fuentes_activas(all_spiders()).items() if spider not in fuentes}
         omitidas = set()
         solicitadas = set()
         async for request in start:

@@ -66,13 +66,24 @@ config/academicos.yaml  ──semillas──▶  src/daii/bronze/      Scrapy (+
   Nunca escribe en `data/` y nada del pipeline lo importa. Su
   diseño (identidad FCFM, estados, gráficos) está en `DESIGN.md` y el producto en `PRODUCT.md`.
 
+## Prioridad de fuentes
+
+Una sola, para todos, en `NIVELES` de `src/daii/config.py` (no hay orden por persona):
+1. página personal y/o del centro (`sitio_<slug>`, `cmm`, `cr2`);
+2. si no, portafolio académico (`portafolio`);
+3. si no tiene ninguna de las anteriores, el resto (`orcid`, `ucurriculum`, `dblp`, `openalex`, `anid`).
+
+La misma regla decide qué fuentes están **activas por defecto**: solo el nivel más prioritario que la persona tenga.
+`config/fuentes/<slug>.yaml` la reemplaza para esa persona. Un spider nuevo se agrega a `NIVELES`; si no está,
+queda al final y solo se activa por defecto cuando es lo único que la persona tiene.
+
 ## Cómo escribir un spider
 
 Hay dos clases:
 
 1. **Plataforma** (`spiders/orcid.py`, `openalex.py`, `dblp.py`, `ucurriculum.py`): un spider para *todos*
-   los académicos que tengan ese perfil en `config/academicos.yaml` y la fuente activa en
-   `config/fuentes/<slug>.yaml`. Usar la API oficial cuando exista.
+   los académicos que tengan ese perfil en `config/academicos.yaml` y la fuente activa (por defecto según la
+   prioridad de arriba, o lo que diga `config/fuentes/<slug>.yaml`). Usar la API oficial cuando exista.
 2. **Sitio personal** (`spiders/sites/<slug>.py`): uno por académico/a. Cubre su sitio, sus subpáginas
    y su CV.
 

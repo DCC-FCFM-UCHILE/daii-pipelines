@@ -14,7 +14,7 @@ from prefect.runtime import flow_run
 from prefect.task_runners import ThreadPoolTaskRunner
 
 from daii.bronze import all_spiders as all_spiders
-from daii.config import BRONZE, ROOT, academicos, fuentes_configuradas, fuentes_disponibles
+from daii.config import BRONZE, ROOT, academicos, fuentes_activas, fuentes_disponibles
 from daii.log import logger, setup
 from daii.quality import checks, notify
 from daii.quality.checks import last_good
@@ -22,11 +22,11 @@ from daii.versions import config_hashes, prepare, publish
 
 
 def spiders_activos(registrados: list[str]) -> list[str]:
-    configuradas = fuentes_configuradas()
+    activas = fuentes_activas(registrados)
     activos = set()
     for persona in academicos():
         disponibles = fuentes_disponibles(persona, registrados)
-        activos.update(disponibles & configuradas.get(persona["slug"], disponibles))
+        activos.update(disponibles & activas[persona["slug"]])
     return sorted(activos)
 
 

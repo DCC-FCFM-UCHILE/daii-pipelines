@@ -152,10 +152,24 @@ actualizar esta sección y, si la regla es nueva, su nombre en `catalogos.yaml`.
 
 ### Fuentes
 
-En el explorador, abre **Pipeline → Fuentes**, elige un académico y guarda sus fuentes activas.
-La selección se guarda en `config/fuentes/<slug>.yaml`, con una lista `fuentes` de nombres de spiders.
-Una lista vacía desactiva todas las fuentes de la persona. Si el archivo no existe, se usan todas las
-fuentes disponibles. Los perfiles e identificadores se definen en `config/academicos.yaml`.
+**Prioridad.** Siempre es la misma, para todos los académicos (`NIVELES` en `src/daii/config.py`):
+
+1. **Página personal y/o del centro:** `sitio_<slug>`, `cmm`, `cr2`.
+2. **Portafolio académico:** `portafolio`.
+3. **El resto de las fuentes posibles:** `orcid`, `ucurriculum`, `dblp`, `openalex`, `anid`.
+
+Al conciliar, cada campo sale de la fuente más prioritaria que lo trae. Dentro de un nivel manda el orden en que
+está escrito (el sitio personal antes que el centro). No hay orden propio por persona.
+
+**Activas por defecto.** De las fuentes disponibles de una persona (las de sus perfiles en `config/academicos.yaml`
+más su sitio personal), solo está activo el nivel más prioritario que tenga: si tiene página personal o de centro,
+solo esas; si no, el portafolio; si no tiene ninguna de las dos, el resto. Las demás quedan desactivadas.
+
+**Excepciones.** En el explorador, abre **Pipeline → Fuentes**, elige un académico y guarda sus fuentes activas.
+La selección se guarda en `config/fuentes/<slug>.yaml`, con una lista `fuentes` de nombres de spiders, y
+reemplaza al valor por defecto de esa persona. Una lista vacía desactiva todas sus fuentes. Quien no tiene archivo
+usa el valor por defecto, así que agregar un perfil o un sitio nuevo solo cambia lo activo de quien no tiene
+archivo; para volver al valor por defecto, borra el archivo. Los archivos actuales son el valor por defecto de hoy.
 
 La siguiente corrida solo recolecta fuentes activas. Al volver a preparar Silver y publicar Gold,
 las fuentes desactivadas quedan fuera de la nueva publicación, incluso si hay corridas anteriores exitosas.

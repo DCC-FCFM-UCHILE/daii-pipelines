@@ -1,13 +1,12 @@
-"""Cómo se resuelven las distintas fuentes de verdad. La prioridad sale de `silver.transform.PRIORIDAD` y los spiders de
+"""Cómo se resuelven las distintas fuentes de verdad. La prioridad sale de `config.NIVELES` y los spiders de
 la tabla `scraperun` publicada; las reglas de identidad están escritas a mano y deben seguir a silver y gold."""
 
 import polars as pl
 import streamlit as st
 
-from daii.config import academicos
+from daii.config import ORDEN, nivel_fuente, prioridad_fuente
 from daii.explorar import datos, ui
 from daii.silver.dedup import TITULO_MIN_PALABRAS
-from daii.silver.transform import PRIORIDAD, _prio
 
 FLUJO = """
 flowchart LR
@@ -62,7 +61,7 @@ IDENTIDAD = [
 ]
 
 LIMITES = """
-- **Spiders sin prioridad propia** (marcados abajo) van después de todas las demás fuentes: si chocan entre ellos, gana
+- **Spiders fuera de los niveles** (marcados abajo) van después de todas las demás fuentes: si chocan entre ellos, gana
   el que llegó primero.
 - **Similitud difusa:** puede unir dos obras de título casi idéntico sin DOI que las distinga. Cada unión queda en
   **Fusiones** para revisarla.
@@ -73,20 +72,28 @@ LIMITES = """
 """
 
 
+NOTAS_NIVEL = (  # uno por nivel de `NIVELES` y uno más para lo que no está en ninguno
+    "nivel 1: página personal o del centro",
+    "nivel 2: portafolio académico",
+    "nivel 3: otras fuentes",
+    "sin nivel: va al final",
+)
+
+
 def _prioridades() -> pl.DataFrame:
     spiders, legibles = datos.gold_sql("SELECT spider FROM scraperun"), datos.catalogo("itembronze.spider")
-    nombres = sorted(set(PRIORIDAD) | set(spiders["spider"].to_list() if not spiders.is_empty() else []))
+    nombres = sorted(set(ORDEN) | set(spiders["spider"].to_list() if not spiders.is_empty() else []))
     sitios = [s for s in nombres if s.startswith("sitio_")]
     filas = [
         {
-            "prioridad": _prio(s),
+            "prioridad": prioridad_fuente(s),
             "fuente": legibles.get(s, s),
-            "nota": "propia" if s in PRIORIDAD else "sin prioridad propia: va al final",
+            "nota": NOTAS_NIVEL[nivel_fuente(s)],
         }
         for s in nombres
         if not s.startswith("sitio_")
     ]
-    filas.append({"prioridad": 0, "fuente": f"Sitios personales ({len(sitios)})", "nota": "curado por la persona"})
+    filas.append({"prioridad": 0, "fuente": f"Sitios personales ({len(sitios)})", "nota": NOTAS_NIVEL[0]})
     return pl.DataFrame(filas).sort("prioridad", "fuente")
 
 
@@ -115,10 +122,9 @@ def pagina() -> None:
     st.subheader("Prioridad de fuentes")
     st.caption("Menor gana. Se aplica campo a campo (publicaciones, académico) o a la fila completa (proyecto, tesis).")
     ui.tabla(_prioridades(), key="conciliacion_prioridad", altura="content")
-    propias = [f"{a['nombre']}: {' > '.join(a['prioridad'])}" for a in academicos() if a.get("prioridad")]
     st.caption(
-        "Orden propio (campo `prioridad` en config/academicos.yaml; esas fuentes van antes del orden global): "
-        + ("; ".join(propias) if propias else "nadie lo tiene.")
+        "Siempre el mismo orden para todos: página personal o del centro, luego portafolio académico y luego el resto. "
+        "Las fuentes activas por persona se eligen en **Fuentes**."
     )
 
     st.subheader("Cómo se reconoce el mismo dato")

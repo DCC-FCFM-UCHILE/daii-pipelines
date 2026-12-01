@@ -14,15 +14,13 @@ from pathlib import Path
 
 import polars as pl
 
+from daii.bronze import all_spiders
 from daii.bronze.items import TIPOS
-from daii.config import BRONZE, SILVER, academicos, fuentes_configuradas
+from daii.config import BRONZE, SILVER, fuentes_activas, prioridad_fuente
 from daii.log import logger
 from daii.quality.checks import last_good
 from daii.silver import dedup
 from daii.silver.dedup import doi_limpio, norm_text
-
-# Prioridad de fuentes al consolidar campos (menor = más confiable). Fuentes curadas por la persona primero.
-PRIORIDAD = {"portafolio": 1, "orcid": 2, "ucurriculum": 3, "dblp": 4, "openalex": 5}  # sitio_* = 0; otros = 9
 
 TIPO_PUB = [
     ("revista", r"journal|^article$|revista"),
@@ -70,26 +68,15 @@ def classify(value: str | None, rules: list[tuple[str, str]], default: str = "ot
     return next((k for k, rx in rules if re.search(rx, v)), default)
 
 
-def _prio(spider: str, orden: list[str] | None = None) -> int:
-    """Menor = más confiable. `orden` (campo `prioridad` de la persona en academicos.yaml) adelanta esas fuentes."""
-    clave = "sitio" if spider.startswith("sitio_") else spider
-    if orden and clave in orden:
-        return orden.index(clave) - len(orden)  # negativo: antes que cualquier fuente del orden global
-    return 0 if clave == "sitio" else PRIORIDAD.get(spider, 9)
-
-
 def prio_expr() -> pl.Expr:
-    """`_prio` por fila (columnas `spider` y `persona`), con el orden propio de cada persona."""
-    ordenes = {a["slug"]: a.get("prioridad") for a in academicos()}
-    return pl.struct("spider", "persona").map_elements(
-        lambda r: _prio(r["spider"], ordenes.get(r["persona"])), return_dtype=pl.Int64
-    )
+    """`prioridad_fuente` por fila (columna `spider`): menor = más confiable."""
+    return pl.col("spider").map_elements(prioridad_fuente, return_dtype=pl.Int64)
 
 
 def load_bronze(selected: list[Path] | None = None) -> dict[str, list[dict]]:
     """Ítems del último run bueno de cada spider, agrupados por tipo."""
     by_tipo: dict[str, list[dict]] = defaultdict(list)
-    fuentes = fuentes_configuradas()
+    fuentes = fuentes_activas(all_spiders())
     if selected is None:
         selected = [run for d in sorted(BRONZE.glob("*")) if (run := last_good(d.name))]
     for run in selected:
