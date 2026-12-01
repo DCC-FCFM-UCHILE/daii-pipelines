@@ -24,6 +24,7 @@ DOWNLOAD_HANDLERS = {
 # 540: process_response corre después de Retry (550), Compression (590) y Redirect (600) → se guarda el cuerpo
 # ya descomprimido, sin 3xx ni reintentos fallidos.
 DOWNLOADER_MIDDLEWARES = {"daii.bronze.middlewares.SavePagesMiddleware": 540}
+SPIDER_MIDDLEWARES = {"daii.bronze.middlewares.FuentesMiddleware": 500}
 ITEM_PIPELINES = {"daii.bronze.pipelines.ValidatePipeline": 100}
 EXTENSIONS = {"daii.bronze.extensions.DumpStats": 500, "daii.bronze.extensions.Logs": 0}
 

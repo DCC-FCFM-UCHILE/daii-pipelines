@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from daii.explorar import academicos, agregados, conciliacion, datos, fusiones, logs, modelo, runs, versiones
+from daii.explorar import academicos, agregados, conciliacion, datos, fuentes, fusiones, logs, modelo, runs, versiones
 
 st.set_page_config(page_title="Explorador DAII", page_icon=":material/school:", layout="wide")
 
@@ -15,7 +15,7 @@ with st.sidebar:
         required=True,
         key="modo",
         bind="query-params",  # ?modo=Pipeline: los links a una vista conservan el modo
-        help="DAII muestra los datos publicados. Pipeline agrega las capas bronze y silver, runs, versiones y logs.",
+        help="DAII muestra los datos publicados. Pipeline agrega bronze, silver y la configuración de fuentes.",
     )
 
 
@@ -26,7 +26,7 @@ def _pipeline(pagina):
         if st.session_state.get("modo") == "Pipeline":
             pagina()
             return
-        st.info("Esta vista es del modo Pipeline: muestra runs, versiones y logs del pipeline.", icon=":material/lock:")
+        st.info("Cambia al modo Pipeline para abrir esta vista.", icon=":material/lock:")
         st.button("Cambiar a modo Pipeline", on_click=lambda: st.session_state.update(modo="Pipeline"))
 
     return vista
@@ -43,6 +43,7 @@ paginas = {
     ]
 }
 paginas["Pipeline"] = [
+    st.Page(_pipeline(fuentes.pagina), title="Fuentes", icon=":material/settings:", url_path="fuentes"),
     st.Page(_pipeline(runs.pagina), title="Runs", icon=":material/monitor_heart:", url_path="runs"),
     st.Page(_pipeline(fusiones.pagina), title="Fusiones", icon=":material/join:", url_path="fusiones"),
     st.Page(_pipeline(versiones.pagina), title="Versiones", icon=":material/history:", url_path="versiones"),

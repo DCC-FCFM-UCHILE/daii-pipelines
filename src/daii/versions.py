@@ -26,7 +26,8 @@ def digest(path: Path) -> str:
 
 
 def config_hashes() -> dict[str, str]:
-    return {p.name: digest(p) for p in sorted((ROOT / "config").glob("*.yaml"))}
+    config = ROOT / "config"
+    return {p.relative_to(config).as_posix(): digest(p) for p in sorted(config.rglob("*.yaml"))}
 
 
 def parquet_hashes(directory: Path) -> dict[str, str]:
@@ -46,7 +47,10 @@ def code_provenance() -> dict:
 
 # shortcut: cada versión (~8 MB) y cada candidato sin publicar se guardan para siempre; agregar un `prune`
 # cuando data/versions pese.
-def prepare() -> str:
+def prepare(config_esperada: dict[str, str] | None = None) -> str:
+    config = config_hashes()
+    if config_esperada is not None and config != config_esperada:
+        raise ValueError("La configuración cambió durante la extracción; vuelva a correr el pipeline")
     VERSIONS.mkdir(parents=True, exist_ok=True)
     build_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ") + "-" + uuid4().hex[:8]
     runs = load.run_manifest()
@@ -58,7 +62,7 @@ def prepare() -> str:
         "build_id": build_id,
         "schema_version": 1,
         **code_provenance(),
-        "config": config_hashes(),
+        "config": config,
         "runs": runs,
         "inputs": inputs,
     }
@@ -68,6 +72,8 @@ def prepare() -> str:
             transform.build(candidate / "silver", selected)
             if any(digest(DATA / name) != expected for name, expected in inputs.items()):
                 raise ValueError("Bronze cambió durante Silver")
+            if config_hashes() != manifest["config"]:
+                raise ValueError("La configuración cambió durante Silver; vuelva a preparar el candidato")
             manifest["silver"] = parquet_hashes(candidate / "silver")
             (candidate / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False))
             fijadas = ", ".join(f"{r['spider']}={r['run_en_uso']}" for r in runs if r["run_en_uso"])

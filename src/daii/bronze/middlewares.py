@@ -4,8 +4,38 @@ import json
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from scrapy import Request
+
+from daii.bronze import all_spiders
 from daii.bronze.spiders.base import redact
-from daii.config import BRONZE
+from daii.config import BRONZE, fuentes_activas
+
+
+class FuentesMiddleware:
+    """Filtra las solicitudes iniciales de plataformas y sitios personales."""
+
+    def __init__(self, crawler):
+        self.crawler = crawler
+
+    @classmethod
+    def from_crawler(cls, crawler):
+        return cls(crawler)
+
+    async def process_start(self, start):
+        spider = self.crawler.spider.name
+        excluidas = {slug for slug, fuentes in fuentes_activas(all_spiders()).items() if spider not in fuentes}
+        omitidas = set()
+        solicitadas = set()
+        async for request in start:
+            if isinstance(request, Request) and (slug := request.meta.get("persona")):
+                if slug in excluidas:
+                    omitidas.add(slug)
+                    continue
+                solicitadas.add(slug)
+            yield request
+        if omitidas:
+            self.crawler.stats.set_value("daii/personas_omitidas", sorted(omitidas))
+            self.crawler.stats.set_value("daii/personas_solicitadas", len(solicitadas))
 
 
 def archive_observation(spider, entry: dict, body: bytes | None) -> str:

@@ -2,9 +2,7 @@
 # Las claves de `perfiles` deciden qué spiders de plataforma corren para esa persona:
 #   orcid, openalex (ID de autor, opcional: si falta se resuelve por ORCID), dblp (pid),
 #   ucurriculum (ficha institucional FCFM), sitio (sitio personal), cv (PDF)
-# `prioridad` (opcional): fuentes que mandan para esta persona, en orden, antes del orden global (`PRIORIDAD` en
-#   silver/transform.py). Nombres de spider; `sitio` = su sitio personal. Ej.: `prioridad: [cmm, sitio]` cuando su ficha CMM es su página principal.
-#   También decide proyectos, tesis y productos que comparte con otras personas (sus filas compiten con las de ellas).
+# Qué fuentes están activas y cuál gana al conciliar: config/fuentes/<slug>.yaml y `NIVELES` en src/daii/config.py.
 - slug: felipe-bravo
   nombre: Felipe Bravo-Marquez
   unidad: DCC
@@ -85,7 +83,6 @@
 - slug: alejandro-maass
   nombre: Alejandro Maass
   unidad: DIM
-  prioridad: [cmm]
   perfiles:
     orcid: 0000-0002-7038-4527
     cmm: https://www.cmm.uchile.cl/?persona=alejandro-maass
@@ -137,7 +134,6 @@
 - slug: roberto-rondanelli
   nombre: Roberto Rondanelli
   unidad: DGF
-  prioridad: [cr2]
   perfiles:
     orcid: 0000-0002-7440-7810
     cr2: https://www.cr2.cl/roberto-rondanelli/
@@ -188,7 +184,6 @@
 - slug: alejandro-jofre
   nombre: Alejandro Jofré
   unidad: DIM
-  prioridad: [cmm]
   perfiles:
     cmm: https://www.cmm.uchile.cl/?persona=alejandro-jofre  # el link original (?cmm_people=) cae en la portada
 
@@ -211,7 +206,6 @@
 - slug: joaquin-fontbona
   nombre: Joaquín Fontbona Torres
   unidad: DIM
-  prioridad: [anid]
   perfiles:
     anid: https://investigadores.anid.cl/es/public_search/researcher?id=4406
 
@@ -232,7 +226,6 @@
 - slug: humberto-palza
   nombre: Humberto Cristian Palza Cordero
   unidad: DIQBM
-  prioridad: [anid]
   perfiles:
     portafolio: https://portafolio-academico.uchile.cl/perfil/31024-Humberto-Cristian-Palza-Cordero
     anid: https://investigadores.anid.cl/es/public_search/researcher?id=229

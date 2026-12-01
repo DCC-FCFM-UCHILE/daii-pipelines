@@ -3,7 +3,7 @@ import sqlite3
 
 import pytest
 
-from daii import versions
+from daii import config, versions
 from daii.gold import load
 from daii.quality import checks
 
@@ -12,6 +12,7 @@ def test_publica_la_corrida_fijada_y_preserva_historial(tmp_path, monkeypatch):
     bronze = tmp_path / "bronze"
     gold = tmp_path / "gold" / "daii.sqlite"
     for module, field, value in (
+        (config, "FUENTES", tmp_path / "fuentes.yaml"),
         (versions, "DATA", tmp_path),
         (versions, "VERSIONS", tmp_path / "versions"),
         (versions, "BRONZE", bronze),
@@ -71,6 +72,18 @@ def test_procedencia_sin_git(monkeypatch):
 
     monkeypatch.setattr(versions.subprocess, "check_output", sin_git)
     assert versions.code_provenance()["commit"] is None
+
+
+def test_preparar_detecta_edicion_de_fuentes_durante_extraccion(tmp_path, monkeypatch):
+    monkeypatch.setattr(versions, "ROOT", tmp_path)
+    (tmp_path / "config").mkdir()
+    seleccion = tmp_path / "config" / "fuentes_personalizadas.yaml"
+    seleccion.write_text("ana: [orcid]\n")
+    antes = versions.config_hashes()
+    assert antes.keys() == {"fuentes_personalizadas.yaml"}
+    seleccion.write_text("ana: []\n")
+    with pytest.raises(ValueError, match="configuración cambió durante la extracción"):
+        versions.prepare(antes)
 
 
 def test_migraciones_coinciden_con_los_modelos(tmp_path):

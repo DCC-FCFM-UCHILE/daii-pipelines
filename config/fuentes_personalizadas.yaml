@@ -1,0 +1,2 @@
+# Excepciones a las fuentes activas por defecto (ver NIVELES en src/daii/config.py).
+# <slug>: [spiders activos]. Lista vacía = ninguna. Sin entrada = el valor por defecto.

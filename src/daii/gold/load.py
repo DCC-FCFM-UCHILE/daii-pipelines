@@ -12,10 +12,10 @@ from sqlalchemy import insert
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, SQLModel, create_engine
 
-from daii.config import BRONZE, GOLD_DB, SILVER, academicos, catalogos
+from daii.config import BRONZE, GOLD_DB, SILVER, academicos, catalogos, prioridad_fuente
 from daii.gold import models as m
 from daii.quality.checks import last_good, runs, status
-from daii.silver.transform import _prio, norm_text, prio_expr
+from daii.silver.transform import norm_text, prio_expr
 
 MIGRATIONS = Path(__file__).parent / "migrations"
 
@@ -126,7 +126,7 @@ def _academicos(silver: Path | None = None) -> tuple[list[dict], list[dict]]:
     rows, ev = [], []
     for a in academicos():
         cand = personas.filter(pl.col("persona") == a["slug"]).to_dicts() if not personas.is_empty() else []
-        cand.sort(key=lambda r: _prio(r["spider"], a.get("prioridad")))
+        cand.sort(key=lambda r: prioridad_fuente(r["spider"]))
         row = {
             "id": a["slug"],
             "nombre": a["nombre"],

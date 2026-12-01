@@ -62,15 +62,29 @@ config/academicos.yaml  ──semillas──▶  src/daii/bronze/      Scrapy (+
   próxima publicación. Al agregar un código a un vocabulario cerrado hay que agregarle nombre: `tests/test_catalogos.py`
   falla si falta (no cubre las métricas de OpenAlex, cuyos nombres pone la API). En el explorador, los códigos se muestran con `datos.nombre()` (SQL) o `datos.catalogo()`.
 - Las capas solo dependen hacia atrás (gold lee silver, silver lee bronze). Nunca al revés.
-- `explorar/` es solo presentación: lee las tres capas y nunca escribe en `data/`; nada del pipeline lo importa. Su
+- `explorar/` lee las tres capas y permite editar `config/fuentes_personalizadas.yaml` desde el modo Pipeline.
+  Nunca escribe en `data/` y nada del pipeline lo importa. Su
   diseño (identidad FCFM, estados, gráficos) está en `DESIGN.md` y el producto en `PRODUCT.md`.
+
+## Prioridad de fuentes
+
+Una sola, para todos, en `NIVELES` de `src/daii/config.py` (no hay orden por persona):
+1. página personal y/o del centro (`sitio_<slug>`, `cmm`, `cr2`);
+2. si no, portafolio académico (`portafolio`);
+3. si no tiene ninguna de las anteriores, el resto (`orcid`, `ucurriculum`, `dblp`, `openalex`, `anid`).
+
+La misma regla decide qué fuentes están **activas por defecto**: solo el nivel más prioritario que la persona tenga.
+`config/fuentes_personalizadas.yaml` (`<slug>: [spiders]`, solo excepciones; no copiar ahí el valor por defecto) la
+reemplaza para esa persona. Un spider nuevo se agrega a `NIVELES`; si no está,
+queda al final y solo se activa por defecto cuando es lo único que la persona tiene.
 
 ## Cómo escribir un spider
 
 Hay dos clases:
 
 1. **Plataforma** (`spiders/orcid.py`, `openalex.py`, `dblp.py`, `ucurriculum.py`): un spider para *todos*
-   los académicos que tengan ese perfil en `config/academicos.yaml`. Usar la API oficial cuando exista.
+   los académicos que tengan ese perfil en `config/academicos.yaml` y la fuente activa (por defecto según la
+   prioridad de arriba, o su excepción en `config/fuentes_personalizadas.yaml`). Usar la API oficial cuando exista.
 2. **Sitio personal** (`spiders/sites/<slug>.py`): uno por académico/a. Cubre su sitio, sus subpáginas
    y su CV.
 
@@ -166,8 +180,9 @@ La ayuda y la invocación están adaptadas a las skills locales de Codex. Las re
 
 1. **Aislar el trabajo.** Usar un worktree por tarea y una rama propia. Si el entorno ya entregó un worktree para
    la tarea, reutilizarlo y crear una rama allí si está en detached HEAD. Para crear uno nuevo desde la base acordada,
-   por ejemplo `origin/main` después de `git fetch origin`, usar
-   `git worktree add -b feat/mi-cambio ../daii-mi-cambio origin/main`. Ejecutar los comandos desde ese worktree.
+   hacerlo siempre dentro de `.worktrees/` en la carpeta principal del proyecto. El `.gitignore` de esa carpeta
+   debe incluir `/.worktrees/`. Desde la carpeta principal, después de `git fetch origin`, por ejemplo:
+   `git worktree add -b feat/mi-cambio .worktrees/mi-cambio origin/main`. Ejecutar los comandos desde ese worktree.
    Para corridas locales, usar su directorio `data/` o un `DAII_DATA` propio del worktree.
 2. **Implementar por rondas.** Dividir el alcance en cambios coherentes. Para un bug o un comportamiento nuevo con
    lógica, aplicar TDD ligero: escribir o ajustar un caso de pytest, confirmar que falla por el motivo esperado,

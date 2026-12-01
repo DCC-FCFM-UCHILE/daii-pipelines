@@ -79,7 +79,11 @@ def check(spider: str, run: Path) -> dict:
         fails.append(f"finish_reason={stats.get('finish_reason')}")
     if not got:
         fails.append("0 ítems")
-    for tipo, minimo in stats.get("expect", {}).items():
+    omitidas = set(stats.get("daii/personas_omitidas", []))
+    solicitadas = stats.get("daii/personas_solicitadas", 0)
+    cobertura = solicitadas / (solicitadas + len(omitidas)) if omitidas else 1
+    for tipo, esperado in stats.get("expect", {}).items():
+        minimo = round(esperado * cobertura)
         if got[tipo] < minimo:
             fails.append(f"{tipo}: {got[tipo]} < mínimo esperado {minimo}")
 
@@ -100,6 +104,8 @@ def check(spider: str, run: Path) -> dict:
         warns.append(f"pestañas incompletas: {partial}")
     if prev := last_good(spider, before=run):
         before_persona = counts_persona(prev)
+        if omitidas:
+            before_persona = Counter({k: n for k, n in before_persona.items() if k[0] not in omitidas})
         fallen = set()
         for tipo, n in _por_tipo(before_persona).items():
             if n >= DROP_MIN_BASE and got[tipo] < n * (1 - DROP_WARN):

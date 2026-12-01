@@ -5,8 +5,15 @@ import polars as pl
 import pytest
 from sqlmodel import SQLModel
 
+from daii import config
 from daii.bronze.items import bronze_item
-from daii.config import academicos
+from daii.config import (
+    academico,
+    fuentes_configuradas,
+    fuentes_disponibles,
+    fuentes_por_defecto,
+    prioridad_fuente,
+)
 from daii.flows.pipeline import all_spiders
 from daii.gold import load  # registra los modelos gold en SQLModel.metadata
 from daii.quality import checks
@@ -44,29 +51,50 @@ def test_titulo_largo_hereda_doi_y_doi_se_limpia():
     assert out["anio"][0] == 2024  # el sitio personal gana a orcid
 
 
-def test_prioridad_sitio_luego_portafolio_luego_resto():
-    spiders = ["openalex", "cmm", "orcid", "portafolio", "sitio_x"]
-    assert sorted(spiders, key=transform._prio) == ["sitio_x", "portafolio", "orcid", "openalex", "cmm"]
-    # orden propio de la persona: esas fuentes primero, el resto sigue el orden global
-    propia = sorted(spiders, key=lambda s: transform._prio(s, ["cmm", "sitio"]))
-    assert propia == ["cmm", "sitio_x", "portafolio", "orcid", "openalex"]
+def test_prioridad_sitio_y_centro_luego_portafolio_luego_resto():
+    spiders = ["anid", "openalex", "cr2", "orcid", "portafolio", "cmm", "sitio_x"]
+    assert sorted(spiders, key=prioridad_fuente) == ["sitio_x", "cmm", "cr2", "portafolio", "orcid", "openalex", "anid"]
+    assert prioridad_fuente("spider_nuevo") > prioridad_fuente("anid")  # fuera de los niveles: al final
 
 
-def test_prioridad_por_persona_decide_el_campo(monkeypatch):
-    monkeypatch.setattr(transform, "academicos", lambda: [{"slug": "a", "prioridad": ["cmm"]}])
+def test_prioridad_decide_el_campo_sin_excepciones_por_persona():
     out = _pubs(
-        {"persona": "a", "spider": "sitio_x", "titulo": "Una obra cualquiera de prueba", "anio": 2020, "doi": None},
         {"persona": "a", "spider": "cmm", "titulo": "Una obra cualquiera de prueba", "anio": 2021, "doi": None},
-        {"persona": "b", "spider": "sitio_x", "titulo": "Una obra cualquiera de prueba", "anio": 2020, "doi": None},
-        {"persona": "b", "spider": "cmm", "titulo": "Una obra cualquiera de prueba", "anio": 2021, "doi": None},
+        {"persona": "a", "spider": "portafolio", "titulo": "Una obra cualquiera de prueba", "anio": 2020, "doi": None},
+        {"persona": "a", "spider": "orcid", "titulo": "Una obra cualquiera de prueba", "anio": 2019, "doi": None},
     )  # fmt: skip
-    assert dict(zip(out["persona"], out["anio"], strict=True)) == {"a": 2021, "b": 2020}
+    assert out["anio"].to_list() == [2021]  # el centro gana a portafolio y a orcid
 
 
-def test_prioridad_en_config_usa_spiders_existentes():
-    validos = {s for s in all_spiders() if not s.startswith("sitio_")} | {"sitio"}
-    for a in academicos():
-        assert set(a.get("prioridad", [])) <= validos, a["slug"]
+def test_fuentes_activas_por_defecto_es_el_nivel_mas_alto_que_la_persona_tiene():
+    sp = {"orcid", "openalex", "dblp", "ucurriculum", "portafolio", "cmm", "sitio_ana", "sitio_bea"}
+    por_defecto = lambda perfiles, slug="ana": fuentes_por_defecto({"slug": slug, "perfiles": perfiles}, sp)  # noqa: E731
+    assert por_defecto({"orcid": "x", "cmm": "u", "portafolio": "u"}) == {"cmm", "sitio_ana"}  # sitio/centro primero
+    assert por_defecto({"orcid": "x", "portafolio": "u"}, "zoe") == {"portafolio"}
+    assert por_defecto({"orcid": "x", "ucurriculum": "u"}, "zoe") == {"openalex", "orcid", "ucurriculum"}
+    assert por_defecto({}, "zoe") == set()
+
+
+def test_fuentes_activas_sin_archivo_usa_el_defecto_y_el_archivo_lo_reemplaza(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "FUENTES", tmp_path / "fuentes.yaml")
+    personas = [
+        {"slug": "ana", "perfiles": {"orcid": "x", "portafolio": "u"}},
+        {"slug": "beto", "perfiles": {"orcid": "y", "portafolio": "u"}},
+    ]
+    monkeypatch.setattr(config, "academicos", lambda: personas)
+    spiders = ["orcid", "openalex", "portafolio"]
+    assert config.fuentes_activas(spiders) == {"ana": {"portafolio"}, "beto": {"portafolio"}}
+    config.guardar_fuentes("beto", ["orcid"], spiders)  # el archivo gana al defecto
+    assert config.fuentes_activas(spiders) == {"ana": {"portafolio"}, "beto": {"orcid"}}
+    assert config.fuentes_configuradas() == {"beto": {"orcid"}}  # solo las excepciones
+    config.guardar_fuentes("beto", ["portafolio"], spiders)  # guardar el defecto borra la excepción
+    assert config.fuentes_configuradas() == {}
+
+
+def test_config_fuentes_solo_usa_fuentes_disponibles():
+    spiders = all_spiders()
+    for slug, activas in fuentes_configuradas().items():
+        assert activas <= fuentes_disponibles(academico(slug), spiders), slug
 
 
 @pytest.mark.parametrize(
@@ -150,8 +178,10 @@ def test_obras_de_homonimos_de_weber_en_openalex_se_descartan():
 META = {"scraperun", "datarelease", "catalogo", "fusion", "candidato_fusion"}
 
 
-def test_trazabilidad_de_bronze_a_gold(tmp_path):
+def test_trazabilidad_de_bronze_a_gold(tmp_path, monkeypatch):
     """Toda fila de gold tiene evidencia que lleva a una línea de items.jsonl; los campos fusionados, a su ítem."""
+    monkeypatch.setattr(config, "FUENTES", tmp_path / "fuentes.yaml")
+    config.guardar_fuentes("aidan-hogan", ["orcid", "dblp"], ["orcid", "dblp", "sitio_aidan_hogan"])  # no es el defecto
     base = {"persona": "aidan-hogan", "url": "https://x", "scraped_at": "s", "observacion_id": "obs1"}
     pub = {"tipo": "publicacion", "titulo": "Knowledge graphs for the semantic web", "doi": "10.1/kg", "autores": []}
     items = {
