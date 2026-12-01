@@ -61,7 +61,7 @@ IDENTIDAD = [
 ]
 
 LIMITES = """
-- **Spiders fuera de los niveles** (marcados abajo) van después de todas las demás fuentes: si chocan entre ellos, gana
+- **Spiders sin nivel** (marcados abajo) van después de todas las demás fuentes: si chocan entre ellos, gana
   el que llegó primero.
 - **Similitud difusa:** puede unir dos obras de título casi idéntico sin DOI que las distinga. Cada unión queda en
   **Fusiones** para revisarla.
@@ -82,13 +82,13 @@ NOTAS_NIVEL = (  # uno por nivel de `NIVELES` y uno más para lo que no está en
 
 def _prioridades() -> pl.DataFrame:
     spiders, legibles = datos.gold_sql("SELECT spider FROM scraperun"), datos.catalogo("itembronze.spider")
-    nombres = sorted(set(ORDEN) | set(spiders["spider"].to_list() if not spiders.is_empty() else []))
+    nombres = sorted((set(ORDEN) - {"sitio"}) | set(spiders["spider"].to_list() if not spiders.is_empty() else []))
     sitios = [s for s in nombres if s.startswith("sitio_")]
     filas = [
         {
             "prioridad": prioridad_fuente(s),
             "fuente": legibles.get(s, s),
-            "nota": NOTAS_NIVEL[nivel_fuente(s)],
+            "nota": NOTAS_NIVEL[min(nivel_fuente(s), len(NOTAS_NIVEL) - 1)],
         }
         for s in nombres
         if not s.startswith("sitio_")

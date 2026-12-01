@@ -75,6 +75,19 @@ def test_fuentes_activas_por_defecto_es_el_nivel_mas_alto_que_la_persona_tiene()
     assert por_defecto({}, "zoe") == set()
 
 
+def test_fuentes_activas_sin_archivo_usa_el_defecto_y_el_archivo_lo_reemplaza(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "FUENTES", tmp_path)
+    personas = [
+        {"slug": "ana", "perfiles": {"orcid": "x", "portafolio": "u"}},
+        {"slug": "beto", "perfiles": {"orcid": "y", "portafolio": "u"}},
+    ]
+    monkeypatch.setattr(config, "academicos", lambda: personas)
+    spiders = ["orcid", "openalex", "portafolio"]
+    assert config.fuentes_activas(spiders) == {"ana": {"portafolio"}, "beto": {"portafolio"}}
+    config.guardar_fuentes("beto", ["orcid"], spiders)  # el archivo gana al defecto
+    assert config.fuentes_activas(spiders) == {"ana": {"portafolio"}, "beto": {"orcid"}}
+
+
 def test_config_fuentes_solo_usa_fuentes_disponibles():
     spiders = all_spiders()
     for slug, activas in fuentes_configuradas().items():
