@@ -9,7 +9,8 @@ Cinco términos que se repiten:
 
 - **Spider:** programa que extrae los datos de una fuente (ORCID, OpenAlex, el sitio de una persona…).
 - **Run:** una ejecución de un spider. Deja sus archivos en `data/bronze/<spider>/<run_id>/`.
-- **Quality:** evaluación automática de cada run. El resultado es `ok`, `warn` (revisar; tampoco se publica hasta aceptarlo con `daii aceptar`) o `fail` (no se publica).
+- **Quality:** evaluación automática de cada run. Un run `ok` se puede publicar. Un `warn` requiere revisión y
+  aceptación con `daii aceptar`. Un `fail` queda fuera de la publicación.
 - **Flow:** el pipeline completo orquestado con Prefect: bronze → quality → silver → gold.
 - **Versión (`build_id`):** conjunto de datos de silver preparado en un momento dado; `gold` publica una de ellas.
 
@@ -25,13 +26,14 @@ Con `uv` instalado, ejecuta estos comandos desde la raíz del repositorio.
 ```bash
 uv sync
 uv run playwright install chromium
-uv run daii run        # ejecuta las fuentes activas y publica data/gold/daii.sqlite
+uv run daii run        # ejecuta las fuentes activas y prepara la publicación
 uv run daii explorar
 ```
 
-`daii run` necesita red y puede tardar. Muestra su avance en la consola y en Prefect, y al terminar deja
-`data/gold/daii.sqlite`. Si algún spider queda en `fail`, el flow termina en `Failed`, pero igual publica con el
-último run `ok` de ese spider.
+`daii run` necesita red y puede tardar. Muestra su avance en la consola y en Prefect. La base publicada queda en
+`data/gold/daii.sqlite`. Si algún spider queda en `fail`, el flow termina en `Failed`, pero puede publicar con el
+último run `ok` de ese spider. Si el spider nunca tuvo un run `ok`, se omite esa fuente. Si ninguna fuente tiene
+un run `ok`, no se genera una nueva publicación.
 
 Abre <http://localhost:8501> para consultar los datos. El explorador parte en el modo **DAII** (datos publicados); el
 selector «Modo» de la barra lateral cambia a **Pipeline** (bronze, silver, fuentes, runs, fusiones, versiones y logs).
@@ -49,7 +51,9 @@ uv run scrapy crawl sitio_marcos_orchard -a persona=marcos-orchard
 Un run directo con `scrapy crawl` queda sin evaluar (no pasa por quality) y sirve para depurar el spider.
 
 Para publicar con los datos ya recopilados, ejecuta `uv run daii silver`: imprime el `build_id` del candidato. Pásalo
-a `uv run daii gold --build-id <build_id>`. Si no lo anotaste, `uv run daii versions` lista los `build_id`. Sin `--build-id`, `uv run daii gold` publica el último candidato.
+a `uv run daii gold --build-id <build_id>`. Si no lo anotaste, `uv run daii versions` lista los `build_id`.
+Sin `--build-id`, `uv run daii gold` elige el `build_id` más reciente, aunque ya se haya publicado. En ese caso,
+restaura su SQLite si está íntegra y usa el esquema vigente.
 
 `make check` corre lint, tipos y tests. Antes de subir cambios, `AGENTS.md` pide además
 `uv run pre-commit run --all-files`. Consulta los demás atajos con `make help`.
@@ -132,8 +136,8 @@ se publique el resultado.
 | `anid` | Portal del Investigador ANID (currículo, producción con DOI, proyectos con fuente y años; sin código ni rol) | quien tenga `anid` |
 | `sitio_<slug>` | Sitio personal y CV, un spider por persona | personas con un spider de sitio implementado |
 
-- **OpenAlex.** Puede asociar obras de personas homónimas. En silver, una publicación respaldada únicamente por
-  OpenAlex recibe `confianza = 0.5`.
+- **OpenAlex.** Puede asociar obras de personas homónimas. Si es la única fuente que vincula una publicación
+  con un académico, silver asigna `confianza = 0.5` a ese vínculo.
 - **Maisa Rojas.** Su sitio personal no tiene spider: `dgf.uchile.cl` publica un registro DNS `127.0.0.1` y su
   certificado TLS está incompleto. Sus datos vienen de ORCID, y el pipeline usa ese identificador para buscar sus
   obras en OpenAlex.
@@ -141,10 +145,9 @@ se publique el resultado.
 
 ### Agregar un académico
 
-1. Agrega la entrada en `config/academicos.yaml` con `slug`, `nombre`, `unidad` y los perfiles disponibles.
-   Los spiders que se activan por perfil (todos menos `sitio_<slug>`) consultan los perfiles que les corresponden según la tabla, y las fuentes activas
-   salen de la regla de prioridad de arriba mientras no agregues una excepción. Si usas una `unidad`
-   nueva, agrégale nombre en `config/catalogos.yaml`.
+1. Agrega en `config/academicos.yaml` el `slug`, el `nombre`, la `unidad` y los `perfiles` disponibles.
+   Si la unidad es nueva, registra su nombre en `config/catalogos.yaml`. Las fuentes se activan según la
+   prioridad descrita en [Fuentes](#fuentes), salvo que configures una excepción.
 2. Para cubrir un sitio personal, crea el módulo en `src/daii/bronze/spiders/sites/` y su prueba según
    [`AGENTS.md`](AGENTS.md). Para `marcos-orchard`, por ejemplo, el archivo es `marcos_orchard.py` y
    el spider se llama `sitio_marcos_orchard`. El spider lee la URL de `perfiles.sitio` y su nombre debe ser
@@ -180,7 +183,7 @@ como diferencia: esos pares se fusionan. En todos los casos siguen aplicando las
 |---|---|
 | publicación | ver «Publicación» bajo la tabla |
 | proyecto | mismo código (sin espacios ni guiones: `I D25I10330` = `ID25I10330`); o mismo título (o difuso) con códigos compatibles: falta uno o uno es sufijo del otro con ≥ 6 dígitos (`ACT192015` ⊂ `PIA/ACT192015`). Códigos incompatibles nunca se fusionan |
-| tesis | mismo título y año (sin mirar estudiante: es la clave de siempre y no deja registro en `fusion`); mismo título (o difuso) con año a ±1 o desconocido y estudiante compatible; sin título: la única tesis de la misma persona y estudiante con nivel (doctorado/magíster/pregrado) y año compatibles |
+| tesis | mismo título y año, sin comparar al estudiante (esta unión por clave no queda en `fusion`). También se unen tesis con título igual o similar, año a ±1 o desconocido y estudiante compatible. Sin título, se exige una única tesis de la misma persona y estudiante con nivel (doctorado/magíster/pregrado) y año compatibles |
 | curso | manda el código (`clave_curso`): mismo nombre con códigos distintos (`CI41C`, `CI5101`) son cursos distintos; sin código, el nombre |
 | dictación | misma persona, curso, año conocido y semestre; los roles se unen ("Profesor Coordinador; Profesor de Cátedra") |
 | formación | misma persona, nivel y año, misma institución (sin palabras genéricas: "Universidad de Chile" = "University of Chile") o sin institución; en pregrado además grado compatible (dos carreras el mismo año) |
@@ -194,15 +197,21 @@ como diferencia: esos pares se fusionan. En todos los casos siguen aplicando las
 | métrica | se agrupan las filas idénticas salvo por su procedencia |
 | producto | mismo nombre normalizado, también entre personas (lo fusiona gold y no deja registro en `fusion`) |
 
-**Publicación.** Es la misma si se cumple alguna de estas reglas:
+**Publicación.** Un título largo tiene al menos cuatro palabras después de normalizarlo. Los demás son cortos.
+El deduplicador reconoce los DOI de arXiv por el prefijo `10.48550/arxiv`.
+
+Silver agrupa publicaciones según estas reglas:
 
 - Mismo DOI, comparado sin puntuación y sin `/pdf`.
-- Mismo título largo con a lo más un DOI real: se le suman las filas sin DOI y el preprint arXiv.
+- Mismo título largo con a lo más un DOI ajeno a arXiv. Se incluyen las filas sin DOI y el preprint de arXiv.
 - Título difuso con año desconocido o con una diferencia de hasta un año (dos si interviene arXiv).
-- Título corto («Preface»): misma persona y año.
+- Mismo título corto («Preface»), misma persona y mismo año.
 
-**Dos DOIs reales distintos nunca se fusionan** (una conferencia y su revista extendida quedan separadas). La clave
-es el DOI real, si no el de arXiv, si no `t:<título>`. El tipo prefiere la versión publicada sobre el preprint.
+**Dos DOI distintos que no sean de arXiv nunca se fusionan** (una conferencia y su revista extendida quedan separadas).
+La clave de publicación usa de preferencia el DOI de la versión publicada y, si falta, el de arXiv.
+Sin DOI, la clave es `t:<título normalizado>` para títulos largos y `t:<título normalizado>|<año>` para los cortos
+(`?` si falta el año). Como esta última clave omite a la persona, gold puede reunir en una fila publicaciones
+de distintos académicos con el mismo título corto y año. El tipo prefiere la versión publicada sobre el preprint.
 
 **Auditoría.** Cada unión hecha por una heurística queda en la tabla gold `fusion` (`tabla`, `fila_id`, `item_a`,
 `item_b`, `regla`, `similitud`). Las uniones por clave idéntica no dejan registro: ya se ven en `evidencia`.
@@ -243,8 +252,9 @@ actualiza esta sección y, si la regla es nueva, su nombre en `catalogos.yaml`.
   - Para comparar cantidades se necesitan al menos cinco ítems del tipo en el run anterior. Por persona, la
     comparación omite los links, las páginas, las personas retiradas de la configuración y las caídas ya detectadas
     en el total.
-  - Si el spider omitió personas por su configuración de fuentes, los mínimos de `expect` y la comparación con el
-    run anterior se ajustan a la proporción de personas solicitadas.
+  - Si la configuración de fuentes excluye a algunas personas, quality multiplica los mínimos de `expect` por la
+    proporción de personas solicitadas y redondea el resultado. Para comparar con el run anterior, excluye de
+    los conteos de ese run los registros de las personas omitidas.
   - Los errores al descargar links relacionados quedan fuera de las alertas.
 - **Qué se publica.** Silver usa el último run `ok` disponible de cada spider. Si confirmas que una caída
   marcada como `warn` es legítima, ejecuta `uv run daii aceptar <spider> <run_id>` y vuelve a preparar y publicar

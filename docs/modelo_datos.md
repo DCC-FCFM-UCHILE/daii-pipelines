@@ -483,21 +483,28 @@ El esquema real está en [`src/daii/gold/models.py`](../src/daii/gold/models.py)
 
 ### Trazabilidad
 
-En vez de un `fuente_id` por fila, gold usa dos tablas. Así una fila puede tener varias fuentes y un deduplicador
-puede fusionar filas:
+Gold usa dos tablas para conservar los ítems de origen de cada fila, incluso después de fusionar registros
+de distintas fuentes.
 
 - **`ItemBronze`**: un ítem bronze usado en la versión. Su id `<spider>/<run_id>#<n>` es la línea `n` de
   `bronze/<spider>/<run_id>/items.jsonl`. Guarda la `url` y el `observacion_id` de la página archivada en
   `pages.jsonl`. Los datos que vienen de `config/academicos.yaml` usan el ítem `config:academicos.yaml`.
 - **`Evidencia(tabla, fila_id, item_id, campo)`**: `fila_id` es el `json_array` de la PK de la fila, por ejemplo
-  `'[3]'` o `'["10.1/x","slug"]'`. Se cruza en SQL con `e.fila_id = json_array(t.id)`.
+  `'[3]'` o `'["10.1/x","slug"]'`. En claves compuestas, pasa las columnas a `json_array` en el orden de la clave primaria.
   - `campo = ''` significa que el ítem respalda la fila completa.
-  - `campo = 'venue'` significa que el valor de ese campo salió de ese ítem. Solo aparece donde se eligió entre
-    fuentes: publicación, entidades compartidas y sus puentes, curso y académico.
+  - Si `campo` contiene un nombre, por ejemplo `venue`, el ítem aportó el valor de ese campo. También hay evidencia
+    por campo en tablas como `formacion` y `dictacion`.
 
-Fusionar dos filas (deduplicación) consiste en unir sus evidencias `campo = ''` y quedarse con la evidencia de campo
-del valor que gana. Silver ya trae esa información: `item_ids` en cada fila y `origen` (campo → item) en
-publicaciones.
+Para consultar los ítems que respaldan cada publicación, filtra por tabla, clave y tipo de evidencia.
+
+```sql
+SELECT p.id, e.item_id
+FROM publicacion p
+JOIN evidencia e ON e.tabla = 'publicacion' AND e.fila_id = json_array(p.id) AND e.campo = '';
+```
+
+Al fusionar filas se reúnen sus evidencias de fila y se conserva el origen de cada valor elegido.
+Silver guarda los ítems de origen en `item_ids` y, en las publicaciones, identifica en `origen` el ítem que aportó cada campo.
 
 ### Auditoría de la deduplicación
 
@@ -524,7 +531,7 @@ Cada pregunta indica si el modelo implementado ya la responde (*hoy: sí, parcia
 - ¿Qué académicos colaboran entre sí, dentro o fuera de su departamento? → `AUTORIA` y `PARTICIPACION_PROYECTO` (grafo persona–persona). *Hoy: parcial.* Las tablas puente unen a los académicos de la lista; los coautores externos son texto.
 - ¿Cuántas tesis de doctorado o magíster guía cada académico? → `DIRECCION_TESIS` × `TESIS`. *Hoy: sí.*
 - ¿Quiénes trabajan en IA, astro o energía y en qué centros participan? → `ACADEMICO_AREA` + `AFILIACION`. *Hoy: parcial.* Áreas y organizaciones son texto sin normalizar.
-- ¿Qué carga docente tiene cada académico por semestre? → `DICTACION`. *Hoy: sí.*
+- ¿Cuántas dictaciones registra cada académico por semestre? → `DICTACION`. *Hoy: parcial.* Se pueden contar las dictaciones con año y semestre conocidos. La cobertura histórica es incompleta y no se registran horas de docencia.
 - ¿Qué vinculación con el medio y qué productos de transferencia hay? → `ACTIVIDAD`, `PRODUCTO`. *Hoy: sí.*
 - ¿Qué perfiles están desactualizados o tienen datos sin verificar? → `PERFIL_EXTERNO.ultima_extraccion`, `verificado`. *Hoy: no.* Esas columnas no existen; `ScrapeRun` solo dice si cada spider está sano.
 
@@ -542,7 +549,7 @@ La columna **Hoy** dice qué spider la usa; «—» es una fuente identificada q
 | Ejemplo por depto. (DCC) | http://ingenieria.uchile.cl/sobre-la-fcfm/organizacion/personas/cuerpo-academico/ciencias-de-la-computacion | Ficha individual (`?qui_id=`) | HTML | — |
 | Portafolio académico U. de Chile | https://portafolio-academico.uchile.cl/perfil/{id}-{nombre} | Nombramientos, cargos, docencia U-Campus, publicaciones con indexación WoS/Scopus, proyectos, tesis y extensión | HTML (SPA: Playwright y paginación por clics) | `portafolio` |
 | IDIA – Iniciativa de Datos e IA | https://idia.uchile.cl/ | Académicos IDIA | HTML | — |
-| **DCC – fichas de académicos** | https://dcc.uchile.cl/nosotros/academicos/ → https://dcc.uchile.cl/nosotros/academico/{slug}/ | **La mejor fuente estructurada:** nombramiento, grados, cursos por semestre (últimos 7 años), tesis guiadas, proyectos y publicaciones. El índice enlaza a decenas de fichas; solo algunos académicos de `config/academicos.yaml` tienen `ucurriculum` | HTML | `ucurriculum` |
+| **DCC – fichas de académicos** | https://dcc.uchile.cl/nosotros/academicos/ → https://dcc.uchile.cl/nosotros/academico/{slug}/ | Fichas estructuradas con nombramiento, grados, cursos por semestre (últimos 7 años), tesis guiadas, proyectos y publicaciones. El índice enlaza a decenas de fichas; solo algunos académicos de `config/academicos.yaml` tienen `ucurriculum` | HTML | `ucurriculum` |
 | U-Cursos (público) | http://www.u-cursos.cl/ingenieria/{codigo}/ | Página y programa de cada curso | HTML | — |
 | uPapers DCC | https://upapers.dcc.uchile.cl/ | Publicaciones del DCC | HTML | — |
 | DCC – Fondecyt/Fondef/Laboratorios | https://dcc.uchile.cl/ (menú Investigación) | Proyectos y laboratorios del depto. | HTML | — |

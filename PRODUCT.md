@@ -21,7 +21,9 @@ Se abre con `uv run daii explorar` (o `make explorar`) en <http://localhost:8501
 4. (Pipeline) Saber qué spider falló, desde cuándo, y qué run alimenta lo publicado.
 5. (Pipeline) Comparar dos versiones publicadas y leer los logs de un run.
 6. Entender el modelo de datos y cómo se combinan las fuentes: tablas gold y sus relaciones, y la página «Combinación de fuentes» (ambos modos); contrato bronze y esquema silver (Pipeline).
-   Se genera desde el código (modelos gold y bronze, parquet de silver), así que sigue al pipeline.
+   La página «Modelo de datos» obtiene los esquemas de los modelos de gold y bronze y de los archivos Parquet de silver.
+   En «Combinación de fuentes», la prioridad proviene de la configuración. El equipo de datos debe actualizar
+   a mano las reglas de identidad en `src/daii/explorar/conciliacion.py` cuando cambien en silver o gold.
 
 ## Tono y principios
 

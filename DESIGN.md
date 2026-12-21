@@ -44,8 +44,9 @@ de Streamlit (`.streamlit/config.toml`), sin CSS propio.
 
 - Serie única (producción por año, filas por capa): `azul-fcfm`.
 - Secuencial (heatmaps de cobertura y % de nulos): rampa de un solo tono `#eef0f5` → `#17203e`.
-- Categórico (varias series, p. ej. conteos por tipo en el historial de runs): paleta de referencia validada
+- Categórico (varias series, p. ej. conteos por tipo en el historial de runs): paleta de referencia
   `#2a78d6 #eb6834 #1baf7a #eda100 #e87ba4 #008300 #6250d6`, en ese orden, sin el rojo (reservado a `fail`).
-  Máximo 7 series; el resto se agrupa en "otros". Tres colores tienen contraste bajo: `#1baf7a` (verde azulado),
-  `#eda100` (amarillo) y `#e87ba4` (rosa). Por eso siempre van con leyenda y con la tabla al lado.
+  Máximo 7 series. Agrupa el resto en «otros». Sobre el fondo blanco (`#ffffff`), tres colores tienen una relación de
+  contraste inferior a 3:1 según su luminancia relativa: `#1baf7a` (2,82:1), `#eda100` (2,17:1) y `#e87ba4` (2,69:1).
+  Acompaña siempre estos gráficos con una leyenda y la tabla al lado.
 - Un solo eje Y, tooltips en cada marca, grilla tenue.

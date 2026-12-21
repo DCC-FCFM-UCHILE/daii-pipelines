@@ -59,19 +59,22 @@ config/academicos.yaml  ──semillas──▶  src/daii/bronze/      Scrapy (+
 
 - **bronze** = lo que dice la fuente, casi sin tocar. Cada run guarda `items.jsonl`, `pages/` (HTML/PDF gzip
   original), `pages.jsonl` (índice), `stats.json` (stats Scrapy) y `quality.json`.
-- **silver** usa, por spider, el **último run `ok`** de quality (`warn` y `fail` no se publican). Si un scraper se
-  rompe, el dashboard sigue mostrando los últimos datos buenos; el email dice qué run se está usando. Si un `warn`
-  es una caída legítima, revísalo y acéptalo con `uv run daii aceptar <spider> <run_id>`.
+- **silver** usa el último run `ok` de cada spider y omite las fuentes que nunca tuvieron uno. Si ninguna tiene
+  un run `ok`, no se prepara una versión nueva. Los runs `warn` y `fail` quedan fuera de la publicación.
+  Si un `warn` es una caída legítima, revísalo y acéptalo con `uv run daii aceptar <spider> <run_id>`.
+  El correo de alertas indica qué run se está usando.
 - **gold** se construye desde una versión de silver.
   - Se reutiliza el snapshot de gold de un build publicado si su esquema sigue vigente.
   - No editar la SQLite a mano.
   - El esquema lo crean las migraciones de Alembic (`src/daii/gold/migrations/`). Al cambiar `gold/models.py`, correr
     `make migration MSG="..."`, revisar el archivo generado y commitearlo (un test exige que coincidan).
-- **Trazabilidad:** toda fila de gold tiene filas en `evidencia` que apuntan a `itembronze`, cuyo id es la línea `n`
-  de `bronze/<spider>/<run_id>/items.jsonl`.
+- **Trazabilidad:** cada fila de datos académicos de gold debe tener registros en `evidencia` que apunten a
+  `itembronze`. Quedan fuera de esta regla las tablas de metadatos, referencia, auditoría y trazabilidad.
+  - El id de un ítem extraído es `<spider>/<run_id>#<n>`, donde `n` es la línea de
+    `bronze/<spider>/<run_id>/items.jsonl`. Los datos de configuración usan `config:academicos.yaml`.
   - Si la fila fusiona fuentes, también se registra de qué ítem salió cada campo.
-  - Una tabla o fusión nueva en gold debe generar su evidencia con `_evidencia()` (`gold/load.py`). Un test verifica
-    que no queden filas sin evidencia.
+  - Una tabla de datos o fusión nueva en gold debe generar su evidencia con `_evidencia()` (`gold/load.py`).
+    Un test verifica que no queden filas de datos sin evidencia.
 - **Deduplicación:** toda heurística de "esto es el mismo registro" vive en `src/daii/silver/dedup.py` (nunca en
   `transform.py`, `gold/load.py` ni en un spider).
   - Cada heurística tiene su caso real en `tests/test_dedup.py`: uno que fusione y uno que no.
@@ -103,9 +106,12 @@ La misma regla decide qué fuentes están **activas por defecto**: solo el nivel
 Por ejemplo, quien tiene un spider de sitio personal y ORCID solo corre su sitio; quien tiene portafolio y ORCID, solo el
 portafolio; quien solo tiene ORCID, corre `orcid` y `openalex`.
 
-`config/fuentes_personalizadas.yaml` (`<slug>: [spiders]`, solo excepciones; no copiar ahí el valor por defecto) la
-reemplaza para esa persona. Un spider nuevo se agrega a `NIVELES`; si no está,
-queda al final y solo se activa por defecto cuando es lo único que la persona tiene.
+La selección en `config/fuentes_personalizadas.yaml` (`<slug>: [spiders]`) reemplaza las fuentes activas por defecto
+de esa persona. Guarda solo las excepciones.
+
+Agrega a `NIVELES` cada plataforma o fuente institucional nueva. Los spiders `sitio_<slug>` ya usan la prioridad
+de `sitio`. Las fuentes sin nivel explícito comparten la última prioridad y solo se activan por defecto si la
+persona no tiene fuentes de mayor prioridad.
 
 ## Cómo escribir un spider
 
