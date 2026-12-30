@@ -118,16 +118,21 @@ FAMILIAS = [  # (patrón, programa, instrumento)
 # Rol en un proyecto, sobre el texto normalizado (minúsculas, sin tildes ni signos: "Co-PI" → "co pi").
 # El orden importa: "deputy director" antes que "director", y "co pi" antes que "pi".
 _ROL = r"(?:a| a)?"  # investigador, investigadora, investigador/a
+_REEMPLAZA = (
+    r"(?:altern(?:[oa]|ate)|adjunt[oa]|adjoint?|suplente|subrogante|interin[oa]|interim|acting|deputy|assistant)"
+)
 ROL_PROYECTO = [
     (
         "director_alterno",
-        rf"\b(?:deputy|alternate|vice|sub|adjoint?) ?director|\bdirector{_ROL} (?:altern|adjunt|suplent)",
+        # «Adjunto al Director», «Director Científico Adjunto», «Directora (S)»
+        rf"\b(?:vice|sub) ?director|\b{_REEMPLAZA}(?: \w+){{0,2}} director"
+        rf"|\bdirector{_ROL}(?: \w+)? {_REEMPLAZA}\b|\bdirector{_ROL} s\b",
     ),
     # dirige junto a otra persona, o reemplaza a alguien que no es el director: no es el titular de ese cargo
-    ("otro", rf"\bco ?(?:director|coordina)|\bsuplent|\bcoordinador{_ROL} altern"),
+    ("otro", rf"\bco ?(?:director|coordina)|\b(?:suplente|subrogante)\b|\bcoordinador{_ROL} {_REEMPLAZA}\b"),
     ("director", rf"\bdirector{_ROL}\b|\bdireccion general\b"),
     ("coordinador", r"\bcoordina(?:dor|tor)"),  # antes que «responsable»: «Coordinador Responsable» (Fondequip)
-    ("coinvestigador", r"\bco ?(?:investiga|research|pis?\b|ip\b)|\bprincipal co ?investig"),
+    ("coinvestigador", r"\bco ?(?:investiga|research|principal|respons|pis?\b|i[pr]\b)|\bprincipal co ?investig"),
     ("investigador_responsable", r"\brespons(?:able|ible)\b|\bir\b"),
     (
         "investigador_principal",
