@@ -495,7 +495,7 @@ Bronze y silver conservan los suyos, para que los datos ya descargados sigan sir
 | `Proyecto.instrumento` | silver `instrumento` (del código o de `fuente`) | ANID: `INSTRUMENTO`; en el Portafolio, «Fuente» |
 | `Proyecto.anio_concurso` | silver `anio_concurso` (del código o de `fuente`) | ANID: el año del nombre del concurso («Regular 2023»), no `AGNO_CONCURSO` |
 | `Proyecto.financiamiento` | `fuente` | Nombre propio: el texto original, sin equivalente público |
-| `ParticipacionProyecto.rol` | silver `rol_norm` (de `rol`) | Bases de ANID: Investigador/a Responsable, Director/a, Coordinador/a (Fondequip), Coinvestigador/a… Un «PI» de Fondecyt se lee como responsable. En Milenio, un «asociado» de un proyecto que empezó entre 2010 y 2020 se lee como principal, porque en 2021 cambió el nombre |
+| `ParticipacionProyecto.rol` | silver `rol_norm` (de `rol`; un texto puede decir varios) | Bases de ANID: Investigador/a Responsable, Director/a, Coordinador/a (Fondequip), Coinvestigador/a… Un «PI» de Fondecyt se lee como responsable. En Milenio, un «asociado» de un proyecto que empezó entre 2010 y 2020 se lee como principal, porque en 2021 cambió el nombre |
 | `Academico.jerarquia` y `cargo` | `cargo` | Portafolio: jerarquía en la cabecera y tabla «Cargos» |
 
 ### Trazabilidad

@@ -227,6 +227,7 @@ def _participaciones(proy: pl.DataFrame) -> tuple[list[dict], list[dict]]:
     proy = (
         proy.with_columns(_prio=prio_expr())
         .sort("_prio", maintain_order=True)
+        .explode("rol_norm")  # un texto puede decir dos roles
         .with_columns(rol_norm=pl.when(pl.col("rol_norm") == SIN_ROL).then(conocido).otherwise("rol_norm"))
         .with_columns(pl.col("rol_norm").fill_null(SIN_ROL))
     )

@@ -7,7 +7,7 @@ from test_nombres import _gold
 
 from daii.explorar import datos as explorador
 from daii.gold import load
-from daii.silver.transform import rol_proyecto
+from daii.silver.transform import rol_proyecto, roles_proyecto
 
 
 @pytest.mark.parametrize(
@@ -87,6 +87,33 @@ from daii.silver.transform import rol_proyecto
 )
 def test_rol_proyecto(texto, programa, rol):
     assert rol_proyecto(texto, {programa}) == rol
+
+
+@pytest.mark.parametrize(
+    ("texto", "programa", "roles"),
+    [
+        ("Director e Investigador Principal", "pia", ["director", "investigador_principal"]),
+        ("Co-investigadora y Directora Alterna", "pia", ["coinvestigador", "director_alterno"]),
+        ("Director, IR", "fondecyt", ["director", "investigador_responsable"]),
+        ("PI & Principal Investigator", "pia", ["investigador_principal"]),  # sinónimos: un solo rol
+        # lo que sobra no es otro rol
+        ("deputy director & senior investigator", "fondef", ["director_alterno"]),  # caso real
+        ("Director de Investigación y Desarrollo", "otro", ["director"]),
+        ("Investigador/a Asociado/a", "pia", ["investigador_asociado"]),
+        ("Asesor y colaborador", "otro", ["otro"]),
+        (None, "otro", ["sin_informar"]),
+    ],
+)
+def test_un_texto_puede_decir_varios_roles(texto, programa, roles):
+    assert roles_proyecto(texto, {programa}) == roles
+
+
+def test_dos_roles_en_un_texto_son_dos_filas(tmp_path, monkeypatch):
+    q = _gold(tmp_path, monkeypatch, {"orcid": [P | {"rol": "Director e Investigador Principal"}]})
+    assert q(ROLES) == [("director",), ("investigador_principal",)]
+    # las dos filas muestran el texto completo de la página
+    texto = "Director e Investigador Principal"
+    assert q(DICHOS) == [("director", "orcid/r1#1", texto), ("investigador_principal", "orcid/r1#1", texto)]
 
 
 @pytest.mark.parametrize(

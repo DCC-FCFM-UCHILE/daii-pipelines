@@ -257,15 +257,25 @@ def rol_proyecto(texto: str | None, programas: Collection[str] = (), inicio: int
     return rol
 
 
+def roles_proyecto(texto: str | None, programas: Collection[str] = (), inicio: int | None = None) -> list[str]:
+    """Todos los roles que nombra el texto: «Director e Investigador Principal» son dos. Lo demás no es un rol."""
+    partes = re.split(r"[,;&]|\b(?:y|e|and)\b", texto or "")
+    leidos = dict.fromkeys(rol_proyecto(p, programas, inicio) for p in partes)
+    return [r for r in leidos if r not in ("otro", SIN_ROL)] or [rol_proyecto(texto, programas, inicio)]
+
+
 def roles(df: pl.DataFrame) -> pl.DataFrame:
-    """`rol_norm` por fila. Basta que una fuente diga el programa o el inicio (por eso va después de `clave`)."""
+    """`rol_norm` por fila: una lista de códigos.
+
+    Basta que una fuente diga el programa o el inicio, por eso va después de `clave`.
+    """
     df = df.with_columns(
         rol=pl.col("rol").cast(pl.String).str.strip_chars().replace("", None),
         _programas=pl.col("programa").unique().over("clave", mapping_strategy="join"),
         _inicio=pl.col("anio_inicio").cast(pl.Int64).min().over("clave"),
     )
-    codigos = [rol_proyecto(*fila) for fila in df.select("rol", "_programas", "_inicio").iter_rows()]
-    return df.with_columns(rol_norm=pl.Series(codigos, dtype=pl.String)).drop("_programas", "_inicio")
+    codigos = [roles_proyecto(*fila) for fila in df.select("rol", "_programas", "_inicio").iter_rows()]
+    return df.with_columns(rol_norm=pl.Series(codigos, dtype=pl.List(pl.String))).drop("_programas", "_inicio")
 
 
 def separar_cargo(texto: str | None) -> dict[str, str | None]:
