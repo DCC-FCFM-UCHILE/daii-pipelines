@@ -10,6 +10,8 @@ Cada fila silver lleva `item_ids` (los ítems que fusiona); publicaciones ademá
 import json
 import re
 from collections import defaultdict
+from datetime import UTC, datetime
+from itertools import pairwise
 from pathlib import Path
 
 import polars as pl
@@ -51,21 +53,182 @@ NIVEL_FORMACION = [
     ("titulo_profesional", r"ingenier|engineer|t[ií]tulo"),
     ("licenciatura", r"licenci|bachelor|b\.? ?sc|bachiller"),
 ]
-INSTRUMENTO = [
+PROGRAMA = [  # el plan que financia
     ("fondecyt", r"fondecyt"),
     ("fondef", r"fondef|\bidea\b|\bid\d{2}i"),
     ("milenio", r"milenio|millennium|\bncn"),
-    ("basal", r"basal|centros? de excelencia|afb"),
-    ("anillo", r"anillo|\bpia\b|act\d"),
+    ("fondap", r"fondap"),  # antes que PIA: también financia «centros de excelencia»
+    ("pia", r"basal|centros? de excelencia|afb|anillo|\bpia\b|act\d"),
     ("fondequip", r"fondequip"),
     ("corfo", r"corfo"),
     ("anid_otro", r"anid|conicyt|subdirecci[oó]n de investigaci[oó]n aplicada"),
 ]
+INSTRUMENTO = [  # la herramienta del programa. Ojo: ni «U-Inicia» ni «Iniciativa Milenio» son Iniciación
+    ("regular", r"\bregular\b"),
+    ("iniciacion", r"\biniciaci[oó]n\b"),
+    ("postdoctorado", r"\bpost-?doc"),
+]
+# El texto dice el instrumento y nada más («Concurso Regular 2024»): puede ser Fondecyt. «NSF Postdoctoral», no
+SOLO_INSTRUMENTO = r"(?:concurso )?(?:regular|iniciaci[oó]n(?: en investigaci[oó]n)?|post-?doc(?:torado)?)[\W\d]*"
+# Código Fondecyt = tipo + año (2 cifras) + correlativo (4): 1230456 → Regular, concurso 2023. Comprobado contra la base
+# histórica de ANID. Otros fondos usan números parecidos: se lee si la fuente nombra Fondecyt o solo el instrumento.
+CODIGO_FONDECYT = r"(?<!\d)(11|13|[12347])-?(\d{2})(\d{4})(?!\d)"
+TIPO_FONDECYT = {
+    "1": "regular",
+    "2": "doctorado",
+    "3": "postdoctorado",
+    "4": "tesis_doctorado",
+    "7": "cooperacion",
+    "11": "iniciacion",
+    "13": "exploracion",
+}
+INSTRUMENTO_PIA = [  # como en ANID: Anillos y Basal son instrumentos del Programa de Investigación Asociativa
+    ("basal", r"basal|centros? de excelencia|afb"),
+    ("anillo", r"anillo|act\d"),
+]
+# Códigos con letras: el comienzo dice programa e instrumento, y las dos cifras siguientes, el año del concurso.
+# Comprobados contra la base histórica de ANID. Las letras son propias de cada fondo: no hace falta mirar el texto.
+FAMILIAS = [  # (patrón, programa, instrumento)
+    (r"ID(?P<anio>1[4-7])(?:I[12]|A[LM])\d{4}", "fondef", "idea_dos_etapas"),
+    (r"ID(?P<anio>1[89]|2\d)I1\d{4}", "fondef", "idea_id"),
+    (r"IT(?P<anio>\d\d)(?:I\d{4,5}|[FM]\d{5})", "fondef", "idea_it"),
+    (r"TA(?P<anio>\d\d)I\d{5}", "fondef", "idea_ta"),
+    (r"CA(?P<anio>\d\d)I\d{5}", "fondef", "ciencia_aplicada"),
+    (r"D(?P<anio>\d\d)[EFIST]\d{4,5}", "fondef", "investigacion_desarrollo"),
+    (r"VIU(?P<anio>\d\d)(?:[EP]\d{3,4}|\d{4})", "fondef", "viu"),
+    (r"NAM(?P<anio>\d\d)I\d{4}", "fondef", "longevidad"),
+    (r"EQM(?P<anio>\d\d)\d{4}", "fondequip", "equipamiento_mediano"),
+    (r"EQY(?P<anio>\d\d)\d{4}", "fondequip", "equipamiento_mayor"),
+    (r"(?:ACT|ATE|ACM|SOC)(?P<anio>\d\d)\d{4}", "pia", "anillo"),
+    (r"(?:ACT|SOC)\d{2,4}", "pia", "anillo"),  # numeración antigua, sin año
+    (r"A?FB(?P<anio>\d\d)\d{4}", "pia", "basal"),
+    (r"P?FB\d{2,4}", "pia", "basal"),
+    (r"NC[NS](?:20(?=\d{4}))?(?P<anio>\d\d)\d{2,3}(?:R\d\d)?", "milenio", "nucleo"),
+    (r"IC[NS](?:20(?=\d{4}))?(?P<anio>\d\d)\d{2,3}", "milenio", "instituto"),
+    (r"15(?P<anio>2\d)A\d{4}", "fondap", "centro_fondap"),
+    (r"RED(?:ES|I)(?P<anio>\d\d)\d{4}", "pci", "redes"),
+    (r"FOVI(?P<anio>\d\d)\d{4}", "pci", "fovi"),
+    (r"(?:AMSUD|STIC|MATH)(?:20(?=\d{5}))?(?P<anio>\d\d)\d{3,4}", "pci", "amsud"),
+    (r"ECOS(?P<anio>\d\d)\d{4}", "pci", "ecos"),
+    (r"BMBF(?:20(?=\d{6}))?(?P<anio>\d\d)\d{4}", "pci", "bmbf"),
+    (r"QUIMAL(?P<anio>\d\d)\d{4}", "astronomia", "quimal"),
+    (r"CIA(?P<anio>\d\d)\d{4}", "scia", "centro_aplicado"),
+]
+_PROF = r"\b(?:prof\.|profesor(?:a|/a)?)\s+"
+JERARQUIA = [  # exige «profesor»: un «investigador titular» o un «associate director» no son jerarquías académicas
+    ("titular", _PROF + r"titular\b|\bfull professor\b"),
+    ("asociado", _PROF + r"asociad[oa]\b|\bassociate professor\b"),
+    ("asistente", _PROF + r"asistente\b|\bassistant professor\b"),
+    ("instructor", r"\binstructora?\b"),
+]
+UNIDAD = r"(?:the )?(?:depart|dept|facult|school|escuela|institut|universi|centro|cent(?:er|re))"  # dónde, no qué cargo
 
 
 def classify(value: str | None, rules: list[tuple[str, str]], default: str = "otro") -> str:
     v = (value or "").lower()
     return next((k for k, rx in rules if re.search(rx, v)), default)
+
+
+def instrumento(financiamiento: str | None) -> str | None:
+    """Instrumento que nombra la fuente ("Fondecyt Regular 2024" → regular). None si no lo dice: no se adivina."""
+    return classify(financiamiento, INSTRUMENTO, default="") or None
+
+
+def _anio_posible(anio: int) -> int | None:
+    """Fondecyt parte en 1982 y los concursos se abren a lo más un año antes: fuera de eso, es un error de copia."""
+    return anio if 1982 <= anio <= datetime.now(UTC).year + 1 else None
+
+
+def _anio(cifras: str) -> int | None:
+    """Año de dos cifras: "96" → 1996, "25" → 2025."""
+    return _anio_posible(int(cifras) + (1900 if int(cifras) >= 82 else 2000))
+
+
+def concurso(codigo: str | None, financiamiento: str | None) -> dict[str, str | int | None]:
+    """Instrumento y año del concurso. Manda el código Fondecyt; si no hay, lo que diga el texto. No se adivina.
+
+    Si se leyó el código, trae también `programa`: una página que solo dice «Regular» no nombra a Fondecyt.
+    """
+    texto = financiamiento or ""
+    nombrado = instrumento(texto)
+    solo_instrumento = re.fullmatch(SOLO_INSTRUMENTO, texto.strip(), re.IGNORECASE)
+    if "fondecyt" in texto.lower() or solo_instrumento:
+        limpio = re.sub(r"[\s-]", "", codigo or "")  # "1-93-0765"
+        m = re.fullmatch(CODIGO_FONDECYT, limpio) if limpio else re.search(CODIGO_FONDECYT, texto)
+        if m and (anio := _anio(m[2])):
+            return {"programa": "fondecyt", "instrumento": TIPO_FONDECYT[m[1]], "anio_concurso": anio}
+    # en «Horizon 2020» o «Ingeniería 2030» el año es parte del nombre: solo vale con un programa conocido.
+    # Tampoco dice el concurso una fecha (1-12-2019), un período (2013-2023) ni un código (129-2018-X)
+    anios = re.findall(r"(?<![\d/–-])(?:19|20)\d{2}(?![\d/–-])", texto)
+    vale = len(anios) == 1 and (solo_instrumento or classify(texto, PROGRAMA) != "otro")
+    return {"instrumento": nombrado, "anio_concurso": _anio_posible(int(anios[0])) if vale else None}
+
+
+def familia_en_texto(texto: str | None) -> dict[str, str | int | None] | None:
+    """El código con letras que viene dentro del texto: «Fondef IDeA 2023 - IT23I0012». None si no hay."""
+    palabras = re.split(r"[\s,;:()/]+", texto or "")
+    # partido en dos: «VIU23P 0110». La primera parte ya trae cifras, así «Act 2020» no se lee como un Anillo
+    pares = [a + b for a, b in pairwise(palabras) if re.search(r"\d", a) and b.isdigit()]
+    return next((leido for p in [*palabras, *pares] if (leido := familia(p))), None)
+
+
+def familia(codigo: str | None) -> dict[str, str | int | None] | None:
+    """Programa, instrumento y año que dice un código con letras (ID25I10330). None si no calza completo."""
+    limpio = re.sub(r"[^A-Z0-9]", "", (codigo or "").upper())  # "EQM-120111" y "NCN2024_068" sin guiones ni espacios
+    limpio = re.sub(r"^(?:ANID|CONICYT|FONDEF|FONDEQUIP|PIA)", "", limpio)  # "PIA/ACT192015"
+    for patron, programa, instr in FAMILIAS:
+        if m := re.fullmatch(patron, limpio):
+            cifras = m.groupdict().get("anio")
+            return {"programa": programa, "instrumento": instr, "anio_concurso": _anio(cifras) if cifras else None}
+    return None
+
+
+def concursos(df: pl.DataFrame) -> pl.DataFrame:
+    """Programa, instrumento y año de cada fila. `codigo_leido`: los tres salieron del código, no del texto."""
+    leidos = []
+    for codigo, fuente, titulo, programa in df.select(
+        pl.col("codigo", "fuente", "titulo", "programa").cast(pl.String)
+    ).iter_rows():
+        # el código manda, también sobre el programa que se dedujo del texto
+        leido = familia(codigo) or (None if codigo else familia_en_texto(fuente)) or concurso(codigo, fuente)
+        r = {"programa": programa, "codigo_leido": "programa" in leido} | leido
+        if r["programa"] == "pia" and not r["instrumento"]:
+            r["instrumento"] = classify(f"{fuente or ''} {titulo or ''}", INSTRUMENTO_PIA, default="") or None
+        leidos.append(r)
+    return df.with_columns(
+        pl.Series("programa", [r["programa"] for r in leidos], pl.String),
+        pl.Series("instrumento", [r["instrumento"] for r in leidos], pl.String),
+        pl.Series("anio_concurso", [r["anio_concurso"] for r in leidos], pl.Int64),
+        pl.Series("codigo_leido", [r["codigo_leido"] for r in leidos], pl.Boolean),
+    )
+
+
+def separar_cargo(texto: str | None) -> dict[str, str | None]:
+    """Las fuentes escriben juntos la jerarquía (Profesor Titular) y el cargo (Vicedecano).
+
+    Si nombra ambas cosas, el cargo es lo que va aparte: tras una coma, una barra o una «y». Lo que sigue pegado a la
+    jerarquía es el área o la unidad (Profesor Titular Mercados Eléctricos), no un cargo; una unidad suelta, tampoco.
+    """
+    jerarquia = classify(texto, JERARQUIA, default="") or None
+    if not texto or not jerarquia:
+        return {"jerarquia": jerarquia, "cargo": texto}
+    cargos = []
+    for parte in re.split(r"\s*[,;|·]\s*|\s+[-–—]\s+", texto):
+        if m := re.search(dict(JERARQUIA)[jerarquia], parte, re.IGNORECASE):
+            antes = re.fullmatch(r"(.+?)\s+(?:y|e|and|&)\s+", parte[: m.start()])
+            despues = re.match(r"\s*(?:y|e|and|&)\s+(.+)", parte[m.end() :])
+            cargos += [x[1] for x in (antes, despues) if x]
+        else:
+            cargos.append(parte)
+    cargos = [x for x in cargos if x and not re.match(UNIDAD, x, re.IGNORECASE)]
+    return {"jerarquia": jerarquia, "cargo": ", ".join(cargos) or None}
+
+
+def personas(df: pl.DataFrame) -> pl.DataFrame:
+    if "cargo" not in df.columns:
+        return df
+    partes = [separar_cargo(t) for t in df["cargo"].to_list()]
+    return df.with_columns(pl.Series(c, [p[c] for p in partes], pl.String) for c in ("jerarquia", "cargo"))
 
 
 def prio_expr() -> pl.Expr:
@@ -163,16 +326,21 @@ def publicaciones(df: pl.DataFrame) -> pl.DataFrame:
 
 
 TRANSFORMS = {
+    "persona": personas,
     "publicacion": publicaciones,
     "formacion": lambda df: df.with_columns(
         nivel=pl.col("grado").map_elements(lambda v: classify(v, NIVEL_FORMACION), return_dtype=pl.String)
     ),
-    "proyecto": lambda df: df.with_columns(
-        codigo=pl.col("codigo").cast(pl.String).str.strip_chars(),
-        instrumento=pl.concat_str("fuente", "titulo", separator=" ", ignore_nulls=True).map_elements(
-            lambda v: classify(v, INSTRUMENTO), return_dtype=pl.String
-        ),
-    ).pipe(dedup.clave_proyecto),
+    "proyecto": lambda df: (
+        df.with_columns(
+            codigo=pl.col("codigo").cast(pl.String).str.strip_chars(),
+            programa=pl.concat_str("fuente", "titulo", separator=" ", ignore_nulls=True).map_elements(
+                lambda v: classify(v, PROGRAMA), return_dtype=pl.String
+            ),
+        )
+        .pipe(concursos)  # sin mirar el título: "Regular languages" no dice nada del instrumento
+        .pipe(dedup.clave_proyecto)
+    ),
     "dictacion": lambda df: df.with_columns(
         codigo_curso=pl.col("codigo_curso").cast(pl.String).str.to_uppercase().str.replace_all(r"\s+", ""),
         # Cada fuente nombra los semestres a su modo; el calendario chileno: 1er semestre = Otoño.

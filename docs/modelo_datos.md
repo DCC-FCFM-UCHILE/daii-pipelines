@@ -197,7 +197,7 @@ erDiagram
     PERSONA ||--o{ PERFIL_EXTERNO : tiene
 ```
 
-> **Hoy:** `Academico` (id = `slug`; nombre, unidad, cargo, ORCID, email, foto y bio, con nombre y unidad que vienen de `config/academicos.yaml`), `PerfilExterno`, `Afiliacion` (la organización es texto), `Formacion` (institución como texto) y `Area` (solo el nombre, por académico). No hay `PERSONA`, `ORGANIZACION` ni `ACADEMICO_AREA`.
+> **Hoy:** `Academico` (id = `slug`; nombre, unidad, jerarquía, cargo, ORCID, email, foto y bio, con nombre y unidad que vienen de `config/academicos.yaml`), `PerfilExterno`, `Afiliacion` (la organización es texto), `TituloGrado` (institución como texto) y `Area` (solo el nombre, por académico). No hay `PERSONA`, `ORGANIZACION` ni `ACADEMICO_AREA`.
 
 ---
 
@@ -296,7 +296,7 @@ erDiagram
     PERSONA ||--o{ TESIS : escribe
 ```
 
-> **Hoy:** `Tesis` (el estudiante es texto: `estudiante`) y `DireccionTesis` (académico ↔ tesis, con rol).
+> **Hoy:** `MemoriaTesis` (el estudiante es texto: `estudiante`) y `DireccionTesis` (académico ↔ tesis, con rol).
 
 ---
 
@@ -339,7 +339,7 @@ erDiagram
 
 > Los centros Basal o Milenio (CENIA, IMFD, MAS, AMTC) son a la vez `ORGANIZACION` (para afiliarse) y `PROYECTO` (para contar la adjudicación y el monto). Ambos registros se conectan con `PROYECTO.institucion_ejecutora_id`, o se reconocen por compartir la sigla.
 
-> **Hoy:** `Proyecto` (id = código o hash del título; instrumento como código cerrado, monto como texto) y `ParticipacionProyecto`. No hay `INSTRUMENTO` ni ejecutora.
+> **Hoy:** `Proyecto` (id = código o hash del título; programa e instrumento como códigos cerrados, financiamiento con el texto de la fuente y monto como texto) y `ParticipacionProyecto`. No hay `INSTRUMENTO` ni ejecutora.
 
 ---
 
@@ -372,7 +372,7 @@ erDiagram
     PERSONA ||--o{ DICTACION : dicta
 ```
 
-> **Hoy:** `Curso` (solo código y nombre) y `Dictacion` (año, semestre, rol e institución como texto, apuntando a `Academico`).
+> **Hoy:** `Asignatura` (solo código y nombre) y `Docencia` (año, período, rol e institución como texto, apuntando a `Academico`).
 
 ---
 
@@ -472,14 +472,30 @@ El esquema real está en [`src/daii/gold/models.py`](../src/daii/gold/models.py)
 
 | Grupo | Tablas | Qué guardan |
 |---|---|---|
-| Académico | `Academico`, `PerfilExterno`, `Afiliacion`, `Formacion`, `Area`, `Metrica` | Una fila por académico (id = `slug`) y lo que se sabe de él/ella. Organizaciones e instituciones son texto |
-| Producción | `Publicacion` + `PublicacionAcademico`, `Proyecto` + `ParticipacionProyecto`, `Tesis` + `DireccionTesis` | Entidades compartidas con clave estable (DOI, código o hash) y una tabla puente hacia `Academico` |
-| Docencia | `Curso` + `Dictacion` | El curso es compartido; cada dictación apunta a un académico |
+| Académico | `Academico`, `PerfilExterno`, `Afiliacion`, `TituloGrado`, `Area`, `Metrica` | Una fila por académico (id = `slug`) y lo que se sabe de él/ella. Organizaciones e instituciones son texto |
+| Producción | `Publicacion` + `PublicacionAcademico`, `Proyecto` + `ParticipacionProyecto`, `MemoriaTesis` + `DireccionTesis` | Entidades compartidas con clave estable (DOI, código o hash) y una tabla puente hacia `Academico` |
+| Docencia | `Asignatura` + `Docencia` | La asignatura es compartida; cada docencia apunta a un académico |
 | Vinculación | `Actividad`, `Producto` + `ProductoAcademico`, `Distincion` | Actividades, productos y distinciones |
 | Links | `LinkDescubierto`, `PaginaRelacionada` | Lo que los spiders encuentran en los sitios (no están en el modelo objetivo) |
 | Trazabilidad | `ItemBronze`, `Evidencia` | De qué ítem bronze salió cada fila y cada campo |
 | Auditoría de la deduplicación | `Fusion`, `CandidatoFusion` (`candidato_fusion`) | Qué unió el deduplicador y qué dejó pendiente |
 | Operación | `Catalogo`, `ScrapeRun`, `DataRelease` | Nombres legibles de los códigos, estado de cada spider y versión publicada |
+
+**Nombres.** Gold usa los que se muestran públicamente en el Portafolio Académico y en la base de proyectos de ANID.
+Bronze y silver conservan los suyos, para que los datos ya descargados sigan sirviendo.
+
+| Gold | Bronze y silver | De dónde viene el nombre |
+|---|---|---|
+| `Asignatura` | `dictacion` (código y nombre) | Portafolio: «Nombre de asignatura» |
+| `Docencia` | `dictacion` | Portafolio: pestaña «Docencia» |
+| `Docencia.periodo` | `semestre` | Portafolio: «Periodo» |
+| `TituloGrado` | `formacion` | Portafolio: «Títulos o grados académicos» |
+| `MemoriaTesis` | `tesis` | Portafolio: pestaña «Memorias y tesis» |
+| `Proyecto.programa` | silver `programa` (del código o de `fuente`) | Portafolio: «Programa»; ANID: `PROGRAMA` |
+| `Proyecto.instrumento` | silver `instrumento` (del código o de `fuente`) | ANID: `INSTRUMENTO`; en el Portafolio, «Fuente» |
+| `Proyecto.anio_concurso` | silver `anio_concurso` (del código o de `fuente`) | ANID: el año del nombre del concurso («Regular 2023»), no `AGNO_CONCURSO` |
+| `Proyecto.financiamiento` | `fuente` | Nombre propio: el texto original, sin equivalente público |
+| `Academico.jerarquia` y `cargo` | `cargo` | Portafolio: jerarquía en la cabecera y tabla «Cargos» |
 
 ### Trazabilidad
 
@@ -493,7 +509,7 @@ de distintas fuentes.
   `'[3]'` o `'["10.1/x","slug"]'`. En claves compuestas, pasa las columnas a `json_array` en el orden de la clave primaria.
   - `campo = ''` significa que el ítem respalda la fila completa.
   - Si `campo` contiene un nombre, por ejemplo `venue`, el ítem aportó el valor de ese campo. También hay evidencia
-    por campo en tablas como `formacion` y `dictacion`.
+    por campo en tablas como `titulogrado` y `docencia`.
 
 Para consultar los ítems que respaldan cada publicación, filtra por tabla, clave y tipo de evidencia.
 
@@ -527,7 +543,7 @@ Silver guarda los ítems de origen en `item_ids` y, en las publicaciones, identi
 Cada pregunta indica si el modelo implementado ya la responde (*hoy: sí, parcial o no*).
 
 - ¿Cuántas publicaciones WoS/Scopus Q1 tuvo cada departamento o área en los últimos 5 años? → `PUBLICACION` × `AUTORIA` × `ACADEMICO.unidad_principal_id` × `VENUE`. *Hoy: parcial.* Hay `indexada_wos`, `indexada_scopus` y la unidad, pero no hay cuartil (no existe `VENUE`).
-- ¿Quiénes tienen un Fondecyt vigente como IR y cuánto suman los montos? → `PROYECTO` × `PARTICIPACION_PROYECTO` × `INSTRUMENTO`. *Hoy: parcial.* `Proyecto` trae instrumento y años, y `ParticipacionProyecto` el `rol`, pero el monto es texto y el rol depende de la fuente.
+- ¿Quiénes tienen un Fondecyt vigente como IR y cuánto suman los montos? → `PROYECTO` × `PARTICIPACION_PROYECTO` × `INSTRUMENTO`. *Hoy: parcial.* `Proyecto` trae programa, instrumento (si la fuente lo dice) y años, y `ParticipacionProyecto` el `rol`, pero el monto es texto y el rol depende de la fuente.
 - ¿Qué académicos colaboran entre sí, dentro o fuera de su departamento? → `AUTORIA` y `PARTICIPACION_PROYECTO` (grafo persona–persona). *Hoy: parcial.* Las tablas puente unen a los académicos de la lista; los coautores externos son texto.
 - ¿Cuántas tesis de doctorado o magíster guía cada académico? → `DIRECCION_TESIS` × `TESIS`. *Hoy: sí.*
 - ¿Quiénes trabajan en IA, astro o energía y en qué centros participan? → `ACADEMICO_AREA` + `AFILIACION`. *Hoy: parcial.* Áreas y organizaciones son texto sin normalizar.

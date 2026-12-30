@@ -145,7 +145,7 @@ def test_gold_se_construye_y_respeta_config(tmp_path, monkeypatch):
     counts = load.build()
     assert gold_db.exists() and not gold_db.with_suffix(".tmp").exists()
     # sin título el estudiante distingue (Ana ≠ Beto); con título no (1 sola); fuera de config no entra
-    assert counts["tesis"] == 3
+    assert counts["memoriatesis"] == 3
 
 
 def test_quality_spider_que_no_arranco(tmp_path, monkeypatch):
@@ -225,7 +225,7 @@ def test_trazabilidad_de_bronze_a_gold(tmp_path, monkeypatch):
     q = lambda sql: con.execute(sql).fetchall()  # noqa: E731
     # cada fila de cada tabla de datos (también las que se agreguen) está respaldada, y cada ítem citado existe
     datos = [t for t in SQLModel.metadata.sorted_tables if t.name not in {"evidencia", "itembronze"} | META]
-    con_filas = {"academico", "area", "publicacion", "publicacionacademico", "curso", "dictacion", "proyecto"}
+    con_filas = {"academico", "area", "publicacion", "publicacionacademico", "asignatura", "docencia", "proyecto"}
     for t in datos:
         fila = ", ".join(f"t.{c.name}" for c in t.primary_key.columns)
         huerfanas = f"SELECT COUNT(*) FROM {t.name} t WHERE NOT EXISTS (SELECT 1 FROM evidencia e"
@@ -247,12 +247,12 @@ def test_trazabilidad_de_bronze_a_gold(tmp_path, monkeypatch):
              " AND campo = 'nombre'") == [("config:academicos.yaml",)]  # fmt: skip
     assert q("SELECT item_id FROM evidencia WHERE tabla = 'academico' AND campo = 'cargo'") == [("orcid/r1#3",)]
     # fila fusionada por el deduplicador: grado de orcid (más prioritario), y la fusión queda registrada
-    assert q("SELECT grado FROM formacion") == [("PhD",)]
-    assert q("SELECT campo, item_id FROM evidencia WHERE tabla = 'formacion' AND campo != '' ORDER BY campo") == [
+    assert q("SELECT grado FROM titulogrado") == [("PhD",)]
+    assert q("SELECT campo, item_id FROM evidencia WHERE tabla = 'titulogrado' AND campo != '' ORDER BY campo") == [
         ("anio", "orcid/r1#4"), ("grado", "orcid/r1#4"), ("institucion", "orcid/r1#4"), ("nivel", "orcid/r1#4")
     ]  # fmt: skip
     assert q("SELECT tabla, fila_id, item_a, item_b, regla FROM fusion") == [
-        ("formacion", "[1]", "orcid/r1#4", "dblp/r1#6", "misma_formacion")
+        ("titulogrado", "[1]", "orcid/r1#4", "dblp/r1#6", "misma_formacion")
     ]
     assert q("SELECT COUNT(*) FROM fusion WHERE item_a NOT IN (SELECT id FROM itembronze)"
              " OR item_b NOT IN (SELECT id FROM itembronze)") == [(0,)]  # fmt: skip

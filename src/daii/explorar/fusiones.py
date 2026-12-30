@@ -10,17 +10,23 @@ from daii.silver.dedup import TEXTO
 REGISTRO = {
     "publicacion": ("publicacion", ["titulo", "anio", "doi"]),
     "proyecto": ("proyecto", ["titulo", "codigo", "anio_inicio"]),
-    "tesis": ("tesis", ["titulo", "estudiante", "nivel", "anio"]),
-    "formacion": ("formacion", ["grado", "institucion", "anio"]),
+    "memoriatesis": ("tesis", ["titulo", "estudiante", "nivel", "anio"]),
+    "titulogrado": ("formacion", ["grado", "institucion", "anio"]),
     "afiliacion": ("afiliacion", ["organizacion", "rol", "desde", "hasta"]),
     "area": ("area", ["nombre"]),
     "distincion": ("distincion", ["nombre", "otorgante", "anio"]),
     "actividad": ("actividad", ["titulo", "fecha", "rol"]),
     "perfilexterno": ("perfil", ["plataforma", "url_destino", "identificador"]),
-    "dictacion": ("dictacion", ["codigo_curso", "nombre_curso", "anio", "semestre", "rol"]),
+    "docencia": ("dictacion", ["codigo_curso", "nombre_curso", "anio", "semestre", "rol"]),
     "linkdescubierto": ("link", ["url_destino", "texto"]),
     "paginarelacionada": ("pagina", ["url", "titulo"]),
 }
+
+
+def registro(tabla: str) -> tuple[str, list[str]]:
+    """`fusion` nombra la tabla de gold (`docencia`) y `candidato_fusion` el tipo de silver (`dictacion`)."""
+    return REGISTRO.get(tabla) or next((r for r in REGISTRO.values() if r[0] == tabla), (tabla, []))
+
 
 SQL = (
     "SELECT f.tabla, "
@@ -35,7 +41,7 @@ def _textos(tabla: str, ids: list[str], solo_principal: bool = False) -> dict[st
 
     `solo_principal`: solo el texto con que config/fusiones_revisadas.yaml identifica el registro (dedup.TEXTO).
     """
-    tipo, campos = REGISTRO.get(tabla, (tabla, []))
+    tipo, campos = registro(tabla)
     if solo_principal:
         campos = [TEXTO[tipo]] if tipo in TEXTO else []
     # el run del que salió cada ítem ("<spider>/<run_id>#<n>"; gold usa un run por spider), no el último en uso
@@ -68,7 +74,7 @@ def _consulta(tabla: str, sql: str) -> pl.DataFrame:
 
 def _nombre_tabla(tabla: str) -> str:
     """`perfilexterno` → `Perfiles`: el nombre que ya usa el resto de la app para ese tipo de dato."""
-    tipo = REGISTRO.get(tabla, (tabla,))[0]
+    tipo = registro(tabla)[0]
     return datos.TIPOS[tipo][0] if tipo in datos.TIPOS else tabla
 
 

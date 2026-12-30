@@ -46,6 +46,8 @@ ACENTOS = {
     "pagina": "página",
     "publicacion": "publicación",
     "dictacion": "dictación",
+    "jerarquia": "jerarquía",
+    "periodo": "período",
     "url": "URL",
     "doi": "DOI",
     "id": "ID",
@@ -53,6 +55,7 @@ ACENTOS = {
 }
 # nombres que no salen bien palabra por palabra
 ETIQUETAS = {
+    "anio_concurso": "Año del concurso",
     "anio_inicio": "Año de inicio",
     "anio_fin": "Año de término",
     "url_destino": "URL de destino",
@@ -70,8 +73,8 @@ ETIQUETAS = {
     "item_b": "Ítem B",
     "texto_a": "Texto A",
     "texto_b": "Texto B",
-    "codigo_curso": "Código del curso",
-    "nombre_curso": "Curso",
+    "codigo_curso": "Código de la asignatura",
+    "nombre_curso": "Asignatura",
 }
 
 

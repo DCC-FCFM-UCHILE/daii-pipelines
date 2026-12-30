@@ -134,7 +134,7 @@ def _academicos(silver: Path | None = None) -> tuple[list[dict], list[dict]]:
             "orcid": a.get("perfiles", {}).get("orcid"),
         }
         origen: dict[str, str | None] = dict.fromkeys(row, CONFIG_ITEM)
-        for f in ("cargo", "email", "foto_url", "bio"):
+        for f in ("jerarquia", "cargo", "email", "foto_url", "bio"):
             elegido = next((r for r in cand if r.get(f)), None)
             row[f] = elegido[f] if elegido else None
             origen[f] = elegido["item_id"] if elegido else None
@@ -146,10 +146,45 @@ def _academicos(silver: Path | None = None) -> tuple[list[dict], list[dict]]:
     return rows, ev
 
 
+CONCURSO = ("programa", "instrumento", "anio_concurso")
+
+
+def _concurso_del_codigo(proy: pl.DataFrame) -> pl.DataFrame:
+    """Programa, instrumento y año salen juntos de la fuente más prioritaria que trae un código reconocido.
+
+    Sin eso, si la fuente principal no escribe el código, se perdía lo que dijo el de otra. `item_concurso` = de qué
+    ítem salieron. Si nadie trae un código reconocido, cada fila queda como estaba.
+    """
+    leida = (
+        proy.with_columns(_prio=prio_expr())
+        .sort("_prio", maintain_order=True)
+        .filter("codigo_leido")
+        .unique("clave", keep="first", maintain_order=True)
+        .select("clave", *(pl.col(c).alias(f"_{c}") for c in CONCURSO), item_concurso="item_id")
+    )
+    hay = pl.col("item_concurso").is_not_null()
+    return (
+        proy.join(leida, on="clave", how="left", maintain_order="left")
+        .with_columns(
+            *(pl.when(hay).then(f"_{c}").otherwise(c).alias(c) for c in CONCURSO),
+            pl.col("item_concurso").fill_null(pl.col("item_id")),
+        )
+        .drop(f"_{c}" for c in CONCURSO)
+    )
+
+
 def _shared(
-    df: pl.DataFrame, key: pl.Expr, models: tuple[type[SQLModel], type[SQLModel]], entity: dict, link: dict
+    df: pl.DataFrame,
+    key: pl.Expr,
+    models: tuple[type[SQLModel], type[SQLModel]],
+    entity: dict,
+    link: dict,
+    origen: dict[str, str] | None = None,
 ) -> tuple[list[dict], list[dict], list[dict], list[dict]]:
-    """Separa una tabla silver por persona en (entidad compartida, puente, evidencia de ambas, fusiones)."""
+    """Separa una tabla silver por persona en (entidad compartida, puente, evidencia de ambas, fusiones).
+
+    `origen` = {campo: columna con su ítem}, para los que no salen de la fila de la fuente más prioritaria.
+    """
     if df.is_empty():
         return [], [], [], []
     df = df.with_columns(_key=key, _prio=prio_expr()).sort("_prio", maintain_order=True)
@@ -167,7 +202,7 @@ def _shared(
     return (
         _cols(ent, id="_key", **entity),
         _cols(bridge, academico_id="persona", **link),
-        _evidencia(ent_model, ent, ["_key"], {c: (src, "item_id") for c, src in entity.items()})
+        _evidencia(ent_model, ent, ["_key"], {c: (src, (origen or {}).get(c, "item_id")) for c, src in entity.items()})
         + _evidencia(
             link_model,
             bridge,
@@ -236,7 +271,7 @@ def build(
                 url_organizacion="url_organizacion",
             ),
         ),
-        m.Formacion: (
+        m.TituloGrado: (
             "formacion",
             dict(
                 academico_id="persona",
@@ -331,29 +366,32 @@ def build(
     proy = _read("proyecto", silver)
     if not proy.is_empty():
         tables[m.Proyecto], tables[m.ParticipacionProyecto], e, f = _shared(
-            proy,
+            _concurso_del_codigo(proy),
             pl.col("clave"),  # silver/dedup.py: el mismo proyecto entre fuentes y personas
             (m.Proyecto, m.ParticipacionProyecto),
             dict(
                 titulo="titulo",
                 codigo="codigo",
+                programa="programa",
                 instrumento="instrumento",
-                fuente_texto="fuente",
+                anio_concurso="anio_concurso",
+                financiamiento="fuente",
                 anio_inicio="anio_inicio",
                 anio_fin="anio_fin",
                 monto="monto",
             ),
             dict(proyecto_id="_key", rol="rol"),
+            origen=dict.fromkeys(CONCURSO, "item_concurso"),
         )
         ev += e
         fus += f
 
     tesis = _read("tesis", silver)
     if not tesis.is_empty():
-        tables[m.Tesis], tables[m.DireccionTesis], e, f = _shared(
+        tables[m.MemoriaTesis], tables[m.DireccionTesis], e, f = _shared(
             tesis,
             pl.col("clave").map_elements(_hid, return_dtype=pl.String),  # silver/dedup.py
-            (m.Tesis, m.DireccionTesis),
+            (m.MemoriaTesis, m.DireccionTesis),
             dict(
                 titulo="titulo",
                 anio="anio",
@@ -363,7 +401,7 @@ def build(
                 estado="estado",
                 url="url_destino",
             ),
-            dict(tesis_id="_key", rol="rol_norm"),
+            dict(memoria_tesis_id="_key", rol="rol_norm"),
         )
         ev += e
         fus += f
@@ -374,27 +412,27 @@ def build(
         cursos = dict_.with_columns(pl.col("item_ids").explode().over("curso_id", mapping_strategy="join")).unique(
             "curso_id", keep="first", maintain_order=True
         )
-        tables[m.Curso] = _cols(cursos, id="curso_id", codigo="codigo_curso", nombre="nombre_curso")
+        tables[m.Asignatura] = _cols(cursos, id="curso_id", codigo="codigo_curso", nombre="nombre_curso")
         ev += _evidencia(
-            m.Curso,
+            m.Asignatura,
             cursos,
             ["curso_id"],
             {"codigo": ("codigo_curso", "item_id"), "nombre": ("nombre_curso", "item_id")},
         )
-        tables[m.Dictacion] = _cols(
+        tables[m.Docencia] = _cols(
             dict_,
             id="id",
-            curso_id="curso_id",
+            asignatura_id="curso_id",
             academico_id="persona",
             anio="anio",
-            semestre="semestre",
+            periodo="semestre",
             rol="rol",
             institucion="institucion",
         )
-        mapping = dict(anio="anio", semestre="semestre", rol="rol", institucion="institucion")
+        mapping = dict(anio="anio", periodo="semestre", rol="rol", institucion="institucion")
         dict_, campos = _origen(dict_, mapping)
-        ev += _evidencia(m.Dictacion, dict_, ["id"], campos)
-        fus += _fusiones(m.Dictacion, dict_, ["id"])
+        ev += _evidencia(m.Docencia, dict_, ["id"], campos)
+        fus += _fusiones(m.Docencia, dict_, ["id"])
 
     prod = _read("producto", silver)
     if not prod.is_empty():

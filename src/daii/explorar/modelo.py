@@ -27,9 +27,9 @@ DECISIONES = """
 - Solo los académicos tienen una fila propia. Los coautores y los estudiantes quedan como texto, porque todavía no
   hace falta identificarlos.
 - Las organizaciones de las afiliaciones también quedan como texto. Falta unificarlas en una tabla de organizaciones.
-- Las obras compartidas (publicación, proyecto, tesis, curso, producto) tienen una clave estable (DOI, código o un
-  identificador generado) y se enlazan con cada académico mediante una tabla puente. Así se puede ver quiénes
-  colaboran.
+- Las obras compartidas (publicación, proyecto, memoria o tesis, asignatura, producto) tienen una clave estable (DOI,
+  código o un identificador generado) y se enlazan con cada académico mediante una tabla puente. Así se puede ver
+  quiénes colaboran.
 - Toda fila tiene «evidencia»: los ítems de bronze (lo que dijo cada fuente) que la respaldan. Cuando se unen dos
   filas repetidas, se juntan sus evidencias.
 """
@@ -110,8 +110,8 @@ def _diagrama() -> str:
 def _gold() -> None:
     st.caption(
         "Tablas de la base publicada y cómo se relacionan. Cada caja es una tabla, con sus claves (en negrita, la "
-        "clave propia). Las obras compartidas (publicación, proyecto, tesis, curso, producto) se unen a cada "
-        "académico por una tabla puente. Cada flecha sale de una tabla y apunta a la tabla que referencia."
+        "clave propia). Las obras compartidas (publicación, proyecto, memoria o tesis, asignatura, producto) se unen "
+        "a cada académico por una tabla puente. Cada flecha sale de una tabla y apunta a la tabla que referencia."
     )
     st.graphviz_chart(_diagrama(), width="content")
     st.caption(

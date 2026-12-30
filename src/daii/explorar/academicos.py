@@ -5,13 +5,21 @@ import streamlit as st
 
 from daii.explorar import datos, ui
 
-RESUMEN = {"publicacion": "Publicaciones", "proyecto": "Proyectos", "tesis": "Tesis", "dictacion": "Docencia"}
+RESUMEN = {
+    "publicacion": "Publicaciones",
+    "proyecto": "Proyectos",
+    "tesis": "Memorias y tesis",
+    "dictacion": "Docencia",
+}
 CABECERA = {"perfil"}  # va en la cabecera de la ficha, no en pestañas
 
 
 def _academicos() -> pl.DataFrame:
     unidad = datos.nombre("academico.unidad", "unidad")
-    return datos.gold_sql(f"SELECT id, nombre, {unidad}, cargo, email, foto_url, bio FROM academico ORDER BY nombre")
+    jerarquia = datos.nombre("academico.jerarquia", "jerarquia")
+    return datos.gold_sql(
+        f"SELECT id, nombre, {unidad}, {jerarquia}, cargo, email, foto_url, bio FROM academico ORDER BY nombre"
+    )
 
 
 def _lista(gente: pl.DataFrame) -> None:
@@ -32,7 +40,7 @@ def _cabecera(a: dict) -> None:
         izquierda.image(a["foto_url"], width=112)
     with derecha:
         st.title(a["nombre"])
-        st.caption(" · ".join(x for x in (a["cargo"], a["unidad"]) if x))
+        st.caption(" · ".join(x for x in (a["jerarquia"], a["cargo"], a["unidad"]) if x))
         perfiles = datos.gold("perfil").filter(pl.col("academico_id") == a["id"], pl.col("url").is_not_null())
         enlaces = [
             f"[{p['plataforma']}]({p['url']})"
