@@ -15,6 +15,8 @@ from daii.silver.transform import concurso
         ("11240123", "Fondecyt_Anid", "iniciacion", 2024),
         ("1-080019", "Fondecyt", "regular", 2008),
         ("1980909", "Fondecyt", "regular", 1998),
+        ("1-93-0765", "Fondecyt", "regular", 1993),  # caso real: con dos guiones
+        (None, "Fondecyt, desde el 1-12-2019", None, None),  # una fecha en el texto no es un código
         ("7100001", "Fondecyt", "cooperacion", 2010),
         # el largo distingue un Regular 2012 de una Iniciación 2025
         ("1125001", "Fondecyt", "regular", 2012),
@@ -29,7 +31,12 @@ from daii.silver.transform import concurso
         # no se adivina
         ("1598741", "Google", None, None),  # la forma calza, pero no es Fondecyt
         ("1250001", None, None, None),
-        ("ID25I10330", "FONDEF IDeA I+D 2025", None, None),
+        # el año del texto vale si nombra un programa conocido; en «Horizon 2020» es parte del nombre
+        (None, "Concurso IDeA I+D 2025", None, 2025),  # caso real
+        ("1-2", "Proyectos ANID Chile - DFG Alemania 2022", None, 2022),
+        (None, "Regular 2024", "regular", 2024),
+        (None, "Horizon 2020 Marie Curie Postdoctoral Fellowship", "postdoctorado", None),
+        (None, "Centro FONDAP 2013-2023", None, None),  # un período no dice de qué año es el concurso
         (None, "Project Ingeniería 2030", None, None),
         (None, "U-Inicia 2024", None, None),
         ("12500", "Fondecyt", None, None),
@@ -52,6 +59,10 @@ def test_concurso(codigo, financiamiento, instrumento, anio):
         (None, "Regular", None),  # sin código no hay prueba: queda lo que diga el texto
         ("1500001", "Regular", None),  # código mal copiado (sería el concurso 2050)
         ("1598741", "Google", None),  # la forma calza, pero nada nombra a Fondecyt
+        ("1106400", "NSF Postdoctoral Fellowship", None),  # nombra a otro fondo, no solo el instrumento
+        ("1106400", "Marie Curie, regular call", None),
+        ("3240123", "Postdoctorado", "fondecyt"),
+        ("1230456", "Concurso Regular 2023", "fondecyt"),
     ],
 )
 def test_un_codigo_fondecyt_tambien_dice_el_programa(codigo, financiamiento, programa):

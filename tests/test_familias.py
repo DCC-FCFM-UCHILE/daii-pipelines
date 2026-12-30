@@ -5,7 +5,7 @@ import re
 import pytest
 from test_nombres import _gold
 
-from daii.silver.transform import FAMILIAS, PROGRAMA, classify, familia
+from daii.silver.transform import FAMILIAS, PROGRAMA, classify, familia, familia_en_texto
 
 
 @pytest.mark.parametrize(
@@ -34,6 +34,7 @@ from daii.silver.transform import FAMILIAS, PROGRAMA, classify, familia
         ("AMSUD240023", "pci", "amsud", 2024),
         ("STIC2020002", "pci", "amsud", 2020),
         ("BMBF20140019", "pci", "bmbf", 2014),
+        ("PIA/ACT192015", "pia", "anillo", 2019),  # con el programa delante
     ],
 )
 def test_familia(codigo, programa, instrumento, anio):
@@ -57,6 +58,24 @@ def test_familia(codigo, programa, instrumento, anio):
 )
 def test_familia_no_adivina(codigo):
     assert familia(codigo) is None
+
+
+@pytest.mark.parametrize(
+    ("texto", "programa", "anio"),
+    [
+        ("FONDEF VIU23P 0110", "fondef", 2023),  # casos reales, sin código aparte
+        ("Technological Research Fondef IDeA 2023 - IT23I0012", "fondef", 2023),
+        ("Proyecto PIA/ACT192015, Conicyt", "pia", 2019),
+    ],
+)
+def test_familia_dentro_del_texto(texto, programa, anio):
+    leido = familia_en_texto(texto)
+    assert leido and (leido["programa"], leido["anio_concurso"]) == (programa, anio)
+
+
+@pytest.mark.parametrize("texto", ["Research Act 2020", "ECOS/Conicyt", "Fondecyt Regular 2024", "FB 2014", "", None])
+def test_familia_dentro_del_texto_no_adivina(texto):
+    assert familia_en_texto(texto) is None
 
 
 def test_cada_codigo_calza_con_una_sola_familia():
@@ -83,6 +102,7 @@ def test_el_codigo_corrige_el_programa(tmp_path, monkeypatch):
                 p | {"titulo": "C centro basal inventado"},  # sin código ni fondo: lo dice el título
                 p | {"titulo": "D sin relación", "codigo": "1230456", "fuente": "Fondecyt"},
                 p | {"titulo": "E extranjero", "codigo": "2019-056", "fuente": "Swedish Research Council"},
+                p | {"titulo": "F código en el texto", "fuente": "FONDEF VIU23P 0110"},
             ]
         },
     )
@@ -92,4 +112,5 @@ def test_el_codigo_corrige_el_programa(tmp_path, monkeypatch):
         ("pia", "basal", None),
         ("fondecyt", "regular", 2023),
         ("otro", None, None),
+        ("fondef", "viu", 2023),
     ]

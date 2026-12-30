@@ -11,6 +11,7 @@ import json
 import re
 from collections import defaultdict
 from datetime import UTC, datetime
+from itertools import pairwise
 from pathlib import Path
 
 import polars as pl
@@ -67,8 +68,10 @@ INSTRUMENTO = [  # la herramienta del programa. Ojo: ni «U-Inicia» ni «Inicia
     ("iniciacion", r"\biniciaci[oó]n\b"),
     ("postdoctorado", r"\bpost-?doc"),
 ]
+# El texto dice el instrumento y nada más («Concurso Regular 2024»): puede ser Fondecyt. «NSF Postdoctoral», no
+SOLO_INSTRUMENTO = r"(?:concurso )?(?:regular|iniciaci[oó]n(?: en investigaci[oó]n)?|post-?doc(?:torado)?)[\W\d]*"
 # Código Fondecyt = tipo + año (2 cifras) + correlativo (4): 1230456 → Regular, concurso 2023. Comprobado contra la base
-# histórica de ANID. Otros fondos usan números parecidos: solo se lee si la fuente nombra Fondecyt o su instrumento.
+# histórica de ANID. Otros fondos usan números parecidos: se lee si la fuente nombra Fondecyt o solo el instrumento.
 CODIGO_FONDECYT = r"(?<!\d)(11|13|[12347])-?(\d{2})(\d{4})(?!\d)"
 TIPO_FONDECYT = {
     "1": "regular",
@@ -148,18 +151,31 @@ def concurso(codigo: str | None, financiamiento: str | None) -> dict[str, str | 
     """
     texto = financiamiento or ""
     nombrado = instrumento(texto)
-    if nombrado or "fondecyt" in texto.lower():
-        limpio = re.sub(r"\s", "", codigo or "")
+    solo_instrumento = re.fullmatch(SOLO_INSTRUMENTO, texto.strip(), re.IGNORECASE)
+    if "fondecyt" in texto.lower() or solo_instrumento:
+        limpio = re.sub(r"[\s-]", "", codigo or "")  # "1-93-0765"
         m = re.fullmatch(CODIGO_FONDECYT, limpio) if limpio else re.search(CODIGO_FONDECYT, texto)
         if m and (anio := _anio(m[2])):
             return {"programa": "fondecyt", "instrumento": TIPO_FONDECYT[m[1]], "anio_concurso": anio}
-    anio = re.search(r"\b(?:19|20)\d{2}\b", texto) if nombrado else None
-    return {"instrumento": nombrado, "anio_concurso": _anio_posible(int(anio[0])) if anio else None}
+    # en «Horizon 2020» o «Ingeniería 2030» el año es parte del nombre: solo vale con un programa conocido.
+    # Tampoco dice el concurso una fecha (1-12-2019), un período (2013-2023) ni un código (129-2018-X)
+    anios = re.findall(r"(?<![\d/–-])(?:19|20)\d{2}(?![\d/–-])", texto)
+    vale = len(anios) == 1 and (solo_instrumento or classify(texto, PROGRAMA) != "otro")
+    return {"instrumento": nombrado, "anio_concurso": _anio_posible(int(anios[0])) if vale else None}
+
+
+def familia_en_texto(texto: str | None) -> dict[str, str | int | None] | None:
+    """El código con letras que viene dentro del texto: «Fondef IDeA 2023 - IT23I0012». None si no hay."""
+    palabras = re.split(r"[\s,;:()/]+", texto or "")
+    # partido en dos: «VIU23P 0110». La primera parte ya trae cifras, así «Act 2020» no se lee como un Anillo
+    pares = [a + b for a, b in pairwise(palabras) if re.search(r"\d", a) and b.isdigit()]
+    return next((leido for p in [*palabras, *pares] if (leido := familia(p))), None)
 
 
 def familia(codigo: str | None) -> dict[str, str | int | None] | None:
     """Programa, instrumento y año que dice un código con letras (ID25I10330). None si no calza completo."""
     limpio = re.sub(r"[^A-Z0-9]", "", (codigo or "").upper())  # "EQM-120111" y "NCN2024_068" sin guiones ni espacios
+    limpio = re.sub(r"^(?:ANID|CONICYT|FONDEF|FONDEQUIP|PIA)", "", limpio)  # "PIA/ACT192015"
     for patron, programa, instr in FAMILIAS:
         if m := re.fullmatch(patron, limpio):
             cifras = m.groupdict().get("anio")
@@ -174,7 +190,7 @@ def concursos(df: pl.DataFrame) -> pl.DataFrame:
         pl.col("codigo", "fuente", "titulo", "programa").cast(pl.String)
     ).iter_rows():
         # el código manda, también sobre el programa que se dedujo del texto
-        leido = familia(codigo) or concurso(codigo, fuente)
+        leido = familia(codigo) or (None if codigo else familia_en_texto(fuente)) or concurso(codigo, fuente)
         r = {"programa": programa, "codigo_leido": "programa" in leido} | leido
         if r["programa"] == "pia" and not r["instrumento"]:
             r["instrumento"] = classify(f"{fuente or ''} {titulo or ''}", INSTRUMENTO_PIA, default="") or None
