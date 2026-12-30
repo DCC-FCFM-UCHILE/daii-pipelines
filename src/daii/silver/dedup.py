@@ -21,6 +21,7 @@ from collections import defaultdict
 from collections.abc import Callable, Iterator
 from difflib import SequenceMatcher
 from functools import lru_cache
+from math import inf
 
 import polars as pl
 
@@ -598,8 +599,9 @@ def clave_proyecto(df: pl.DataFrame) -> pl.DataFrame:
     df = df.with_columns(_t=pl.col("titulo").map_elements(norm_text, return_dtype=pl.String))
     filas = df.select("codigo", "_t", "item_id", "anio_inicio", "anio_fin").to_dicts()
     cods = [{c} if (c := codigo_canon(f["codigo"])) else set() for f in filas]
-    periodos = [
-        {(f["anio_inicio"], f["anio_fin"])} if f["anio_inicio"] is not None and f["anio_fin"] is not None else set()
+    # sin término, el proyecto sigue abierto; sin inicio, no se sabe cuándo fue
+    periodos: list[set[tuple[int, float]]] = [
+        {(f["anio_inicio"], inf if f["anio_fin"] is None else f["anio_fin"])} if f["anio_inicio"] is not None else set()
         for f in filas
     ]
 
@@ -613,9 +615,9 @@ def clave_proyecto(df: pl.DataFrame) -> pl.DataFrame:
     g = _Grupos([f["item_id"] for f in filas], veto, [f["_t"] for f in filas], "proyecto")
 
     def separados(i: int, j: int) -> bool:
-        """Algún período de un grupo termina antes de que empiece uno del otro."""
+        """Los dos grupos tienen períodos y ninguno de uno se toca con ninguno del otro."""
         a, b = periodos[g.raiz(i)], periodos[g.raiz(j)]
-        return any(fin_a < ini_b or fin_b < ini_a for ini_a, fin_a in a for ini_b, fin_b in b)
+        return bool(a and b) and all(fin_a < ini_b or fin_b < ini_a for ini_a, fin_a in a for ini_b, fin_b in b)
 
     primero: dict[str, int] = {}
     for i, f in enumerate(filas):
@@ -627,7 +629,8 @@ def clave_proyecto(df: pl.DataFrame) -> pl.DataFrame:
         por_titulo[f["_t"]].append(i)
     for idx in por_titulo.values():
         con = [i for i in idx if filas[i]["codigo"]]
-        sin = [i for i in idx if not filas[i]["codigo"]]
+        # por año: así el resultado no depende del orden de las filas. Las que no lo dicen, al final
+        sin = sorted((i for i in idx if not filas[i]["codigo"]), key=lambda i: min(periodos[i], default=(inf, inf)))
         distintos: list[int] = []  # una fila por cada proyecto sin código con este título
         for i in sin:
             if (j := next((j for j in distintos if not separados(j, i)), None)) is None:

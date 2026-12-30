@@ -182,7 +182,7 @@ como diferencia: esos pares se fusionan. En todos los casos siguen aplicando las
 | Tabla | Mismo registro si… |
 |---|---|
 | publicación | ver «Publicación» bajo la tabla |
-| proyecto | mismo código (sin espacios ni guiones: `I D25I10330` = `ID25I10330`); o mismo título (o difuso) con códigos compatibles: falta uno o uno es sufijo del otro con ≥ 6 dígitos (`ACT192015` ⊂ `PIA/ACT192015`). Códigos incompatibles nunca se fusionan. Solo por título, tampoco si sus períodos no se tocan (2010–2012 y 2014–2017): la clave lleva entonces el año de inicio |
+| proyecto | mismo código (sin espacios ni guiones: `I D25I10330` = `ID25I10330`); o mismo título (o difuso) con códigos compatibles: falta uno o uno es sufijo del otro con ≥ 6 dígitos (`ACT192015` ⊂ `PIA/ACT192015`). Códigos incompatibles nunca se fusionan. Solo por título, tampoco si sus períodos no se tocan (2010–2012 y 2014–2017): la clave lleva entonces el año de inicio. Si un proyecto ya reúne varios períodos, basta con que se toque uno. Sin término, sigue abierto; sin inicio, el período no se compara |
 | tesis | mismo título y año, sin comparar al estudiante (esta unión por clave no queda en `fusion`). También se unen tesis con título igual o similar, año a ±1 o desconocido y estudiante compatible. Sin título, se exige una única tesis de la misma persona y estudiante con nivel (doctorado/magíster/pregrado) y año compatibles |
 | curso | manda el código (`clave_curso`): mismo nombre con códigos distintos (`CI41C`, `CI5101`) son cursos distintos; sin código, el nombre |
 | dictación | misma persona, curso, año conocido y semestre; los roles se unen ("Profesor Coordinador; Profesor de Cátedra") |

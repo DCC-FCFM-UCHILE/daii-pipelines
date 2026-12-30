@@ -1,6 +1,8 @@
 """silver/dedup.py: casos reales (gold del 2026-11-24), cada regla con un caso que fusiona y uno que no."""
 # ruff: noqa: E501  (los casos son registros reales completos: partirlos los vuelve ilegibles)
 
+from itertools import permutations
+
 import polars as pl
 import pytest
 
@@ -321,6 +323,38 @@ def test_proyecto_se_une_si_los_periodos_se_tocan_o_falta_alguno():
         {"titulo": t, "anio_inicio": 2015},
     )
     assert out["clave"].to_list() == ["t:ecosistemas microbianos y ambientales"] * 3
+
+
+def _periodo(inicio: int | None, fin: int | None, **campos) -> dict:
+    return {"titulo": "Ecosistemas microbianos y ambientales", "anio_inicio": inicio, "anio_fin": fin} | campos
+
+
+def test_proyecto_con_codigo_en_dos_periodos_se_une_si_alguno_se_toca():
+    out = _proyectos(
+        _periodo(2018, 2019, codigo="11161026"),
+        _periodo(2016, 2016, codigo="11161026"),
+        _periodo(2018, 2019),  # basta con que se toque con uno de los dos
+        _periodo(2010, 2012),  # no se toca con ninguno
+    )
+    a, b, c, d = out["clave"].to_list()
+    assert a == b == c == "11161026" != d
+
+
+@pytest.mark.parametrize("orden", list(permutations(range(4))))
+def test_proyecto_agrupa_igual_en_cualquier_orden(orden):
+    """Tres períodos encadenados son un proyecto; el que empieza después de todos, otro."""
+    filas = [_periodo(2010, 2012), _periodo(2012, 2014), _periodo(2014, 2016), _periodo(2018, 2019)]
+    claves = _proyectos(*(filas[i] for i in orden))["clave"].to_list()
+    t = "t:ecosistemas microbianos y ambientales"
+    assert [claves[orden.index(i)] for i in range(4)] == [f"{t}|2010"] * 3 + [f"{t}|2018"]
+
+
+def test_proyecto_vigente_no_se_une_a_uno_que_termino_antes():
+    a, b = _proyectos(_periodo(2010, 2012), _periodo(2020, None))["clave"].to_list()
+    assert a != b
+    # sin término, sigue abierto: se toca con todo lo que termine después de su inicio
+    a, b = _proyectos(_periodo(2010, None), _periodo(2020, 2022))["clave"].to_list()
+    assert a == b
 
 
 def test_proyecto_mismo_codigo_manda_sobre_los_periodos():
