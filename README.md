@@ -244,6 +244,8 @@ actualiza esta sección y, si la regla es nueva, su nombre en `catalogos.yaml`.
 - **Logs** (`src/daii/log.py`, loguru). Un mismo formato para spiders, quality, silver, gold y el flow, con
   `componente`, `evento`, `spider`, `persona` y `run_id`. Se ven en consola y Prefect, quedan en `log.jsonl` de cada
   run y versión, y en `data/logs.sqlite`: `uv run daii logs --nivel WARNING` o `make logs`.
+  Un spider registra `persona_omitida` (INFO) por cada persona que no consulta y con qué fuentes se cubre, y
+  `sin_solicitudes` (WARNING) si no pidió ninguna página: por prioridad de fuentes, sin perfil o slug inexistente.
 - **Calidad por fuente.** Quality evalúa cada run:
   - `fail`: el spider no terminó correctamente, no produjo ítems o quedó por debajo de `expect` (los mínimos que
     declara cada spider).

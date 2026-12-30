@@ -8,7 +8,8 @@ from scrapy import Request
 
 from daii.bronze import all_spiders
 from daii.bronze.spiders.base import redact
-from daii.config import BRONZE, fuentes_activas
+from daii.config import BRONZE, academicos, fuentes_activas
+from daii.log import logger
 
 
 class FuentesMiddleware:
@@ -23,19 +24,39 @@ class FuentesMiddleware:
 
     async def process_start(self, start):
         spider = self.crawler.spider.name
-        excluidas = {slug for slug, fuentes in fuentes_activas(all_spiders()).items() if spider not in fuentes}
+        activas = fuentes_activas(all_spiders())
+        excluidas = {slug for slug, fuentes in activas.items() if spider not in fuentes}
         omitidas = set()
         solicitadas = set()
+        hubo_solicitudes = False
         async for request in start:
             if isinstance(request, Request) and (slug := request.meta.get("persona")):
                 if slug in excluidas:
                     omitidas.add(slug)
                     continue
                 solicitadas.add(slug)
+            hubo_solicitudes = True
             yield request
         if omitidas:
             self.crawler.stats.set_value("daii/personas_omitidas", sorted(omitidas))
             self.crawler.stats.set_value("daii/personas_solicitadas", len(solicitadas))
+        for slug in sorted(omitidas):
+            usa = sorted(activas[slug])
+            logger.bind(evento="persona_omitida", persona=slug, fuentes_activas=usa).info(
+                f"{spider} no la consulta: sus fuentes activas son {', '.join(usa) or 'ninguna'}"
+            )
+        if not hubo_solicitudes:
+            logger.bind(evento="sin_solicitudes", persona=self.crawler.spider.only).warning(
+                f"{spider} no pidió ninguna página: {self._motivo(omitidas)}"
+            )
+
+    def _motivo(self, omitidas: set[str]) -> str:
+        if omitidas:
+            return f"otra fuente tiene prioridad para {', '.join(sorted(omitidas))} (ver «Fuentes» en el README)"
+        only = self.crawler.spider.only
+        if only and only not in {a["slug"] for a in academicos()}:
+            return f"«{only}» no está en config/academicos.yaml"
+        return f"{only} no tiene perfil en esta fuente" if only else "nadie tiene perfil en esta fuente"
 
 
 def archive_observation(spider, entry: dict, body: bytes | None) -> str:
