@@ -172,7 +172,9 @@ Silver agrupa registros que parecen describir la misma publicación, tesis u otr
    página personal o del centro, portafolio y las demás fuentes. No hay orden propio por persona. Algunas reglas
    combinan valores. Por ejemplo, se conserva el mayor recuento de citas y se reúnen los roles de una dictación.
    En un proyecto, programa, instrumento y año del concurso salen juntos de la fuente más prioritaria que escribe un
-   código reconocido. La tabla `evidencia` permite consultar el origen de los datos.
+   código reconocido. Cada rol distinto de una persona es una fila de `participacionproyecto`; los sinónimos («PI»,
+   «Investigador principal») cuentan como uno (`ROL_PROYECTO` en `src/daii/silver/transform.py`).
+   La tabla `evidencia` permite consultar el origen de los datos y, en esos roles, el texto de cada página.
 
 **Candidato a fusión.** Es un par que pasó la comparación difusa, pero en el que un texto añade palabras con
 contenido (la columna `diferencia`). No se fusiona solo: queda pendiente de revisión. Esa diferencia puede ser texto

@@ -81,6 +81,7 @@ ETIQUETAS = {
 TECNICAS = (
     "fuente",
     "fuentes",
+    "rol_por_fuente",
     "confianza",
     "spider",
     "url",

@@ -10,6 +10,7 @@ Cada fila silver lleva `item_ids` (los ítems que fusiona); publicaciones ademá
 import json
 import re
 from collections import defaultdict
+from collections.abc import Collection
 from datetime import UTC, datetime
 from itertools import pairwise
 from pathlib import Path
@@ -114,6 +115,40 @@ FAMILIAS = [  # (patrón, programa, instrumento)
     (r"QUIMAL(?P<anio>\d\d)\d{4}", "astronomia", "quimal"),
     (r"CIA(?P<anio>\d\d)\d{4}", "scia", "centro_aplicado"),
 ]
+# Rol en un proyecto, sobre el texto normalizado (minúsculas, sin tildes ni signos: "Co-PI" → "co pi").
+# El orden importa: "deputy director" antes que "director", y "co pi" antes que "pi".
+_ROL = r"(?:a| a)?"  # investigador, investigadora, investigador/a
+_REEMPLAZA = (
+    r"(?:altern(?:[oa]|ate)|adjunt[oa]|adjoint?|suplente|subrogante|interin[oa]|interim|acting|deputy|assistant)"
+)
+ROL_PROYECTO = [
+    (
+        "director_alterno",
+        # «Adjunto al Director», «Director Científico Adjunto», «Directora (S)»
+        rf"\b(?:vice|sub) ?director|\b{_REEMPLAZA}(?: \w+){{0,2}} director"
+        rf"|\bdirector{_ROL}(?: \w+)? {_REEMPLAZA}\b|\bdirector{_ROL} s\b",
+    ),
+    # dirige junto a otra persona, o reemplaza a alguien que no es el director: no es el titular de ese cargo
+    ("otro", rf"\bco ?(?:director|coordina)|\b(?:suplente|subrogante)\b|\bcoordinador{_ROL} {_REEMPLAZA}\b"),
+    ("director", rf"\bdirector{_ROL}\b|\bdireccion general\b"),
+    ("coordinador", r"\bcoordina(?:dor|tor)"),  # antes que «responsable»: «Coordinador Responsable» (Fondequip)
+    ("coinvestigador", r"\bco ?(?:investiga|research|principal|respons|pis?\b|i[pr]\b)|\bprincipal co ?investig"),
+    ("investigador_responsable", r"\brespons(?:able|ible)\b|\bir\b"),
+    (
+        "investigador_principal",
+        rf"\bpis?\b|\bip\b|\binvestigador{_ROL} principal|\b(?:principal|main) (?:investigator|researcher)",
+    ),
+    ("investigador_asociado", rf"\binvestigador{_ROL} asociad|\bassociated? (?:investigator|researcher)"),
+    ("investigador_adjunto", rf"\binvestigador{_ROL} adjunt|\badjunct (?:investigator|researcher)"),
+    ("investigador_joven", rf"\binvestigador{_ROL} joven|\byoung (?:investigator|researcher)"),
+    ("investigador_patrocinante", rf"\binvestigador{_ROL} patrocinant|\bsponsoring (?:investigator|researcher)"),
+    # «Fondecyt Postdoctoral Fellow» nombra el concurso, no el rol: ahí el postdoctorado es el responsable
+    ("postdoctorado", r"(?<!fondecyt )\bpost ?doc"),
+    ("tesista", r"\btesista|\bestudiante de (?:doctorado|magister|postgrado)|\b(?:phd|msc|master|doctoral) student"),
+]
+SIN_ROL = "sin_informar"
+# Inicio de los proyectos Milenio cuyo «asociado» es el «principal» de hoy. Antes había además «asociados clave».
+MILENIO_ASOCIADO_ES_PRINCIPAL = range(2010, 2021)  # de 2010 a 2020
 _PROF = r"\b(?:prof\.|profesor(?:a|/a)?)\s+"
 JERARQUIA = [  # exige «profesor»: un «investigador titular» o un «associate director» no son jerarquías académicas
     ("titular", _PROF + r"titular\b|\bfull professor\b"),
@@ -201,6 +236,46 @@ def concursos(df: pl.DataFrame) -> pl.DataFrame:
         pl.Series("anio_concurso", [r["anio_concurso"] for r in leidos], pl.Int64),
         pl.Series("codigo_leido", [r["codigo_leido"] for r in leidos], pl.Boolean),
     )
+
+
+def rol_proyecto(texto: str | None, programas: Collection[str] = (), inicio: int | None = None) -> str:
+    """Código del rol que nombra la fuente. «PI» y «Investigador principal» son el mismo.
+
+    En Fondecyt quien lidera es el «Investigador Responsable», así que un «PI» se lee como responsable. En un centro
+    (Basal, Milenio) hay varios investigadores principales y uno de ellos es el director: ahí se conservan aparte.
+
+    En Milenio, el «asociado» de un proyecto que empezó entre 2010 y 2020 es el «principal» de hoy: cambió el nombre.
+    """
+    limpio = norm_text(texto)
+    if not limpio:
+        return SIN_ROL
+    rol = classify(limpio, ROL_PROYECTO)
+    if rol == "investigador_principal" and "fondecyt" in programas:
+        return "investigador_responsable"
+    if rol == "investigador_asociado" and "milenio" in programas and inicio in MILENIO_ASOCIADO_ES_PRINCIPAL:
+        return "investigador_principal"
+    return rol
+
+
+def roles_proyecto(texto: str | None, programas: Collection[str] = (), inicio: int | None = None) -> list[str]:
+    """Todos los roles que nombra el texto: «Director e Investigador Principal» son dos. Lo demás no es un rol."""
+    partes = re.split(r"[,;&]|\b(?:y|e|and)\b", texto or "")
+    leidos = dict.fromkeys(rol_proyecto(p, programas, inicio) for p in partes)
+    return [r for r in leidos if r not in ("otro", SIN_ROL)] or [rol_proyecto(texto, programas, inicio)]
+
+
+def roles(df: pl.DataFrame) -> pl.DataFrame:
+    """`rol_norm` por fila: una lista de códigos.
+
+    Basta que una fuente diga el programa o el inicio, por eso va después de `clave`.
+    """
+    df = df.with_columns(
+        rol=pl.col("rol").cast(pl.String).str.strip_chars().replace("", None),
+        _programas=pl.col("programa").unique().over("clave", mapping_strategy="join"),
+        _inicio=pl.col("anio_inicio").cast(pl.Int64).min().over("clave"),
+    )
+    codigos = [roles_proyecto(*fila) for fila in df.select("rol", "_programas", "_inicio").iter_rows()]
+    return df.with_columns(rol_norm=pl.Series(codigos, dtype=pl.List(pl.String))).drop("_programas", "_inicio")
 
 
 def separar_cargo(texto: str | None) -> dict[str, str | None]:
@@ -340,6 +415,7 @@ TRANSFORMS = {
         )
         .pipe(concursos)  # sin mirar el título: "Regular languages" no dice nada del instrumento
         .pipe(dedup.clave_proyecto)
+        .pipe(roles)
     ),
     "dictacion": lambda df: df.with_columns(
         codigo_curso=pl.col("codigo_curso").cast(pl.String).str.to_uppercase().str.replace_all(r"\s+", ""),

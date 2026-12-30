@@ -41,7 +41,7 @@ IDENTIDAD = [
         "Proyecto",
         "Código canónico → mismo título con códigos compatibles",
         "Silver (clave) y gold",
-        "Fila de la fuente más prioritaria",
+        "Fila de la fuente más prioritaria; de cada persona se guardan todos sus roles",
     ),
     (
         "Memoria o tesis",

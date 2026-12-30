@@ -328,7 +328,7 @@ erDiagram
     PARTICIPACION_PROYECTO {
         uuid proyecto_id PK, FK
         uuid persona_id PK, FK
-        string rol "investigador_responsable|coinvestigador|director|director_alterno|investigador_asociado|investigador_principal|tesista|postdoc"
+        string rol "investigador_responsable|coinvestigador|director|director_alterno|investigador_asociado|investigador_principal|coordinador|investigador_adjunto|investigador_joven|investigador_patrocinante|tesista|postdoctorado"
         date desde
         date hasta
     }
@@ -339,7 +339,7 @@ erDiagram
 
 > Los centros Basal o Milenio (CENIA, IMFD, MAS, AMTC) son a la vez `ORGANIZACION` (para afiliarse) y `PROYECTO` (para contar la adjudicación y el monto). Ambos registros se conectan con `PROYECTO.institucion_ejecutora_id`, o se reconocen por compartir la sigla.
 
-> **Hoy:** `Proyecto` (id = código o hash del título; programa e instrumento como códigos cerrados, financiamiento con el texto de la fuente y monto como texto) y `ParticipacionProyecto`. No hay `INSTRUMENTO` ni ejecutora.
+> **Hoy:** `Proyecto` (id = código o hash del título; programa e instrumento como códigos cerrados, financiamiento con el texto de la fuente y monto como texto) y `ParticipacionProyecto` (una fila por proyecto, persona y rol; `rol` es un código y el texto de cada página está en `Evidencia.valor`). No hay `INSTRUMENTO` ni ejecutora.
 
 ---
 
@@ -495,6 +495,7 @@ Bronze y silver conservan los suyos, para que los datos ya descargados sigan sir
 | `Proyecto.instrumento` | silver `instrumento` (del código o de `fuente`) | ANID: `INSTRUMENTO`; en el Portafolio, «Fuente» |
 | `Proyecto.anio_concurso` | silver `anio_concurso` (del código o de `fuente`) | ANID: el año del nombre del concurso («Regular 2023»), no `AGNO_CONCURSO` |
 | `Proyecto.financiamiento` | `fuente` | Nombre propio: el texto original, sin equivalente público |
+| `ParticipacionProyecto.rol` | silver `rol_norm` (de `rol`; un texto puede decir varios) | Bases de ANID: Investigador/a Responsable, Director/a, Coordinador/a (Fondequip), Coinvestigador/a… Un «PI» de Fondecyt se lee como responsable. En Milenio, un «asociado» de un proyecto que empezó entre 2010 y 2020 se lee como principal, porque en 2021 cambió el nombre |
 | `Academico.jerarquia` y `cargo` | `cargo` | Portafolio: jerarquía en la cabecera y tabla «Cargos» |
 
 ### Trazabilidad
@@ -505,11 +506,14 @@ de distintas fuentes.
 - **`ItemBronze`**: un ítem bronze usado en la versión. Su id `<spider>/<run_id>#<n>` es la línea `n` de
   `bronze/<spider>/<run_id>/items.jsonl`. Guarda la `url` y el `observacion_id` de la página archivada en
   `pages.jsonl`. Los datos que vienen de `config/academicos.yaml` usan el ítem `config:academicos.yaml`.
-- **`Evidencia(tabla, fila_id, item_id, campo)`**: `fila_id` es el `json_array` de la PK de la fila, por ejemplo
+- **`Evidencia(tabla, fila_id, item_id, campo, valor)`**: `fila_id` es el `json_array` de la PK de la fila, por ejemplo
   `'[3]'` o `'["10.1/x","slug"]'`. En claves compuestas, pasa las columnas a `json_array` en el orden de la clave primaria.
   - `campo = ''` significa que el ítem respalda la fila completa.
   - Si `campo` contiene un nombre, por ejemplo `venue`, el ítem aportó el valor de ese campo. También hay evidencia
     por campo en tablas como `titulogrado` y `docencia`.
+  - `valor` es el texto que dice ese ítem cuando gold guarda un código en su lugar. Hoy solo lo usa
+    `participacionproyecto.rol`: si ORCID dice «PI» y DBLP «Principal Investigator», la fila tiene un solo
+    `investigador_principal` y la evidencia, los dos textos.
 
 Para consultar los ítems que respaldan cada publicación, filtra por tabla, clave y tipo de evidencia.
 
@@ -517,6 +521,16 @@ Para consultar los ítems que respaldan cada publicación, filtra por tabla, cla
 SELECT p.id, e.item_id
 FROM publicacion p
 JOIN evidencia e ON e.tabla = 'publicacion' AND e.fila_id = json_array(p.id) AND e.campo = '';
+```
+
+Para ver con qué texto dijo cada página el rol de una persona en un proyecto:
+
+```sql
+SELECT r.proyecto_id, r.academico_id, r.rol, i.spider, e.valor
+FROM participacionproyecto r
+JOIN evidencia e ON e.tabla = 'participacionproyecto' AND e.campo = 'rol'
+  AND e.fila_id = json_array(r.proyecto_id, r.academico_id, r.rol)
+JOIN itembronze i ON i.id = e.item_id;
 ```
 
 Al fusionar filas se reúnen sus evidencias de fila y se conserva el origen de cada valor elegido.
@@ -543,7 +557,7 @@ Silver guarda los ítems de origen en `item_ids` y, en las publicaciones, identi
 Cada pregunta indica si el modelo implementado ya la responde (*hoy: sí, parcial o no*).
 
 - ¿Cuántas publicaciones WoS/Scopus Q1 tuvo cada departamento o área en los últimos 5 años? → `PUBLICACION` × `AUTORIA` × `ACADEMICO.unidad_principal_id` × `VENUE`. *Hoy: parcial.* Hay `indexada_wos`, `indexada_scopus` y la unidad, pero no hay cuartil (no existe `VENUE`).
-- ¿Quiénes tienen un Fondecyt vigente como IR y cuánto suman los montos? → `PROYECTO` × `PARTICIPACION_PROYECTO` × `INSTRUMENTO`. *Hoy: parcial.* `Proyecto` trae programa, instrumento (si la fuente lo dice) y años, y `ParticipacionProyecto` el `rol`, pero el monto es texto y el rol depende de la fuente.
+- ¿Quiénes tienen un Fondecyt vigente como IR y cuánto suman los montos? → `PROYECTO` × `PARTICIPACION_PROYECTO` × `INSTRUMENTO`. *Hoy: parcial.* `Proyecto` trae programa, instrumento (si la fuente lo dice) y años, y `ParticipacionProyecto` el `rol` normalizado, pero el monto es texto y no todas las fuentes dicen el rol.
 - ¿Qué académicos colaboran entre sí, dentro o fuera de su departamento? → `AUTORIA` y `PARTICIPACION_PROYECTO` (grafo persona–persona). *Hoy: parcial.* Las tablas puente unen a los académicos de la lista; los coautores externos son texto.
 - ¿Cuántas tesis de doctorado o magíster guía cada académico? → `DIRECCION_TESIS` × `TESIS`. *Hoy: sí.*
 - ¿Quiénes trabajan en IA, astro o energía y en qué centros participan? → `ACADEMICO_AREA` + `AFILIACION`. *Hoy: parcial.* Áreas y organizaciones son texto sin normalizar.

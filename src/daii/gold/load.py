@@ -15,7 +15,7 @@ from sqlmodel import Session, SQLModel, create_engine
 from daii.config import BRONZE, GOLD_DB, SILVER, academicos, catalogos, prioridad_fuente
 from daii.gold import models as m
 from daii.quality.checks import last_good, runs, status
-from daii.silver.transform import norm_text, prio_expr
+from daii.silver.transform import SIN_ROL, norm_text, prio_expr
 
 MIGRATIONS = Path(__file__).parent / "migrations"
 
@@ -176,13 +176,14 @@ def _concurso_del_codigo(proy: pl.DataFrame) -> pl.DataFrame:
 def _shared(
     df: pl.DataFrame,
     key: pl.Expr,
-    models: tuple[type[SQLModel], type[SQLModel]],
+    models: tuple[type[SQLModel], type[SQLModel] | None],
     entity: dict,
-    link: dict,
+    link: dict | None = None,
     origen: dict[str, str] | None = None,
 ) -> tuple[list[dict], list[dict], list[dict], list[dict]]:
     """Separa una tabla silver por persona en (entidad compartida, puente, evidencia de ambas, fusiones).
 
+    Sin modelo de puente, entrega solo la entidad: el de proyecto lleva una fila por rol (ver `_participaciones`).
     `origen` = {campo: columna con su ítem}, para los que no salen de la fila de la fuente más prioritaria.
     """
     if df.is_empty():
@@ -199,18 +200,45 @@ def _shared(
         pl.exclude("item_ids").first(), pl.col("item_ids").explode()
     )
     ent_model, link_model = models
-    return (
-        _cols(ent, id="_key", **entity),
-        _cols(bridge, academico_id="persona", **link),
-        _evidencia(ent_model, ent, ["_key"], {c: (src, (origen or {}).get(c, "item_id")) for c, src in entity.items()})
-        + _evidencia(
+    ev = _evidencia(ent_model, ent, ["_key"], {c: (src, (origen or {}).get(c, "item_id")) for c, src in entity.items()})
+    if link_model and link:
+        ev += _evidencia(
             link_model,
             bridge,
             ["_key", "persona"],  # PK de los puentes: (entidad, académico)
             {c: (src, "item_id") for c, src in link.items() if src != "_key"},
-        ),
+        )
+    return (
+        _cols(ent, id="_key", **entity),
+        _cols(bridge, academico_id="persona", **link) if link else [],
+        ev,
         _fusiones(ent_model, df, ["_key"]),
     )
+
+
+def _participaciones(proy: pl.DataFrame) -> tuple[list[dict], list[dict]]:
+    """Una fila por proyecto, persona y rol, y en su evidencia el texto con que cada ítem dijo ese rol.
+
+    `sin_informar` queda solo si ningún ítem dice el rol. Si alguno lo dice, los que callan respaldan la fila del rol
+    más prioritario: no saben qué hace la persona, pero sí que participa.
+    """
+    conocido = pl.col("rol_norm").filter(pl.col("rol_norm") != SIN_ROL).first().over("clave", "persona")
+    pk = ["clave", "persona", "rol_norm"]
+    proy = (
+        proy.with_columns(_prio=prio_expr())
+        .sort("_prio", maintain_order=True)
+        .explode("rol_norm")  # un texto puede decir dos roles
+        .with_columns(rol_norm=pl.when(pl.col("rol_norm") == SIN_ROL).then(conocido).otherwise("rol_norm"))
+        .with_columns(pl.col("rol_norm").fill_null(SIN_ROL))
+    )
+    filas = proy.group_by(pk, maintain_order=True).agg(pl.col("item_ids").explode())
+    dichos = proy.filter(pl.col("rol").is_not_null()).explode("item_ids")
+    ev = _evidencia(m.ParticipacionProyecto, filas, pk)
+    ev += [
+        dict(tabla="participacionproyecto", fila_id=_fila(*r[:3]), item_id=item, campo="rol", valor=texto)
+        for *r, item, texto in dichos.select(*pk, "item_ids", "rol").iter_rows()
+    ]
+    return _cols(filas, proyecto_id="clave", academico_id="persona", rol="rol_norm"), ev
 
 
 def _items(silver: Path | None, usados: set[str]) -> list[dict]:
@@ -365,10 +393,10 @@ def build(
 
     proy = _read("proyecto", silver)
     if not proy.is_empty():
-        tables[m.Proyecto], tables[m.ParticipacionProyecto], e, f = _shared(
+        tables[m.Proyecto], _, e, f = _shared(
             _concurso_del_codigo(proy),
             pl.col("clave"),  # silver/dedup.py: el mismo proyecto entre fuentes y personas
-            (m.Proyecto, m.ParticipacionProyecto),
+            (m.Proyecto, None),
             dict(
                 titulo="titulo",
                 codigo="codigo",
@@ -380,11 +408,12 @@ def build(
                 anio_fin="anio_fin",
                 monto="monto",
             ),
-            dict(proyecto_id="_key", rol="rol"),
             origen=dict.fromkeys(CONCURSO, "item_concurso"),
         )
         ev += e
         fus += f
+        tables[m.ParticipacionProyecto], e = _participaciones(proy)
+        ev += e
 
     tesis = _read("tesis", silver)
     if not tesis.is_empty():
@@ -452,7 +481,8 @@ def build(
     fus = [f for f in fus if f["item_a"] in usados and f["item_b"] in usados]
     tables[m.ItemBronze] = _items(silver, usados)
     tables[m.Catalogo] = catalogo()
-    tables[m.Evidencia] = ev
+    # el bulk insert toma las columnas de la primera fila: todas llevan `valor`, aunque casi siempre esté vacío
+    tables[m.Evidencia] = [{"valor": None} | e for e in ev]
     tables[m.Fusion] = fus
     tables[m.CandidatoFusion] = _candidatos(silver, usados)
     tables[m.ScrapeRun] = run_rows if run_rows is not None else run_manifest()
