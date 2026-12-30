@@ -19,7 +19,9 @@ from daii.silver.transform import (
     JERARQUIA,
     NIVEL_FORMACION,
     PROGRAMA,
+    ROL_PROYECTO,
     ROL_TESIS,
+    SIN_ROL,
     TIPO_FONDECYT,
     TIPO_PUB,
 )
@@ -36,6 +38,7 @@ from daii.silver.transform import (
             {k for k, _ in INSTRUMENTO + INSTRUMENTO_PIA} | set(TIPO_FONDECYT.values()) | {i for _, _, i in FAMILIAS},
         ),
         ("titulogrado.nivel", {k for k, _ in NIVEL_FORMACION} | {"otro"}),
+        ("participacionproyecto.rol", {k for k, _ in ROL_PROYECTO} | {"otro", SIN_ROL}),
         ("direcciontesis.rol", {k for k, _ in ROL_TESIS} | {"otro"}),
         ("actividad.tipo", set(get_args(TipoActividad))),
         ("academico.unidad", {a["unidad"] for a in academicos() if a.get("unidad")}),

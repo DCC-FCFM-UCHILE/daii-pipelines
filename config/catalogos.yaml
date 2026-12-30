@@ -88,6 +88,16 @@ titulogrado.nivel:
   postdoctorado: Postdoctorado
   otro: Otro
 
+participacionproyecto.rol:
+  investigador_responsable: Investigador/a responsable
+  investigador_principal: Investigador/a principal
+  coinvestigador: Coinvestigador/a
+  director: Director/a
+  director_alterno: Director/a alterno/a
+  investigador_asociado: Investigador/a asociado/a
+  otro: Otro
+  sin_informar: Sin informar
+
 direcciontesis.rol:
   guia: Profesor/a guía
   coguia: Profesor/a co-guía

@@ -101,9 +101,11 @@ class Proyecto(SQLModel, table=True):
 
 
 class ParticipacionProyecto(SQLModel, table=True):
+    """Una fila por cada rol de una persona en un proyecto. Para contar proyectos, usar COUNT(DISTINCT proyecto_id)."""
+
     proyecto_id: str = Field(foreign_key="proyecto.id", primary_key=True)
     academico_id: str = Field(foreign_key="academico.id", primary_key=True)
-    rol: str | None = None
+    rol: str = Field(primary_key=True)  # investigador_responsable|coinvestigador|director|...|otro|sin_informar
 
 
 class MemoriaTesis(SQLModel, table=True):
@@ -218,6 +220,7 @@ class Evidencia(SQLModel, table=True):
     fila_id: str = Field(primary_key=True)  # clave de la fila como lista JSON: '["10.1/x"]', '[3]', '["10.1/x","slug"]'
     item_id: str = Field(primary_key=True, foreign_key="itembronze.id", index=True)
     campo: str = Field(default="", primary_key=True)
+    valor: str | None = None  # lo que dice ese ítem, si gold guarda un código: rol "investigador_principal" ← "PI"
 
 
 class Fusion(SQLModel, table=True):

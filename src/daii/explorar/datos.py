@@ -34,6 +34,37 @@ def nombre(campo: str, expr: str) -> str:
     return f"COALESCE((SELECT nombre FROM catalogo WHERE campo = '{campo}' AND codigo = {expr}), {expr}) AS {alias}"
 
 
+def _de_la_pareja(campos: str, joins: str = "") -> str:
+    """Subconsulta sobre las filas de `participacionproyecto` (una por rol) de la persona y el proyecto de `pp`."""
+    return (
+        f"(SELECT {campos} FROM participacionproyecto r {joins}"
+        " WHERE r.proyecto_id = pp.proyecto_id AND r.academico_id = pp.academico_id)"
+    )
+
+
+def _dicho(texto: str) -> str:
+    """Lo que dijeron las páginas sobre el rol de la fila `r`, sin repetir. `e` es la evidencia; `i`, su ítem."""
+    return (
+        f"(SELECT group_concat(dicho, '; ') FROM (SELECT DISTINCT {texto} AS dicho FROM evidencia e"
+        " JOIN itembronze i ON i.id = e.item_id WHERE e.tabla = 'participacionproyecto' AND e.campo = 'rol'"
+        " AND e.fila_id = json_array(r.proyecto_id, r.academico_id, r.rol) ORDER BY dicho))"
+    )
+
+
+# Un proyecto se muestra una vez por persona, con todos sus roles. «Otro» no dice nada: se muestra el texto original.
+ROLES_PROYECTO = _de_la_pareja(
+    f"group_concat(CASE r.rol WHEN 'sin_informar' THEN NULL WHEN 'otro' THEN {_dicho('e.valor')}"
+    " ELSE COALESCE(c.nombre, r.rol) END, '; ' ORDER BY r.rol)",
+    "LEFT JOIN catalogo c ON c.campo = 'participacionproyecto.rol' AND c.codigo = r.rol",
+)
+_FUENTE = "COALESCE((SELECT nombre FROM catalogo WHERE campo = 'itembronze.spider' AND codigo = i.spider), i.spider)"
+ROL_POR_FUENTE = _de_la_pareja(f"group_concat({_dicho(_FUENTE + " || ': ' || e.valor")}, '; ' ORDER BY r.rol)")
+FUENTES_PROYECTO = _de_la_pareja(
+    "json_group_array(DISTINCT i.spider ORDER BY i.spider)",
+    "JOIN evidencia e ON e.tabla = 'participacionproyecto' AND e.campo = ''"
+    " AND e.fila_id = json_array(r.proyecto_id, r.academico_id, r.rol) JOIN itembronze i ON i.id = e.item_id",
+)
+
 # tipo (nombre en bronze/silver) → (etiqueta, SQL gold con una fila por académico, columna de año)
 TIPOS: dict[str, tuple[str, str, str | None]] = {
     "publicacion": (
@@ -47,10 +78,11 @@ TIPOS: dict[str, tuple[str, str, str | None]] = {
     "proyecto": (
         "Proyectos",
         f"SELECT pp.academico_id, p.titulo, p.codigo, {nombre('proyecto.programa', 'p.programa')},"
-        f" {nombre('proyecto.instrumento', 'p.instrumento')}, p.anio_concurso, pp.rol,"
-        " p.anio_inicio, p.anio_fin, p.monto, "
-        + fuentes("participacionproyecto", "pp.proyecto_id", "pp.academico_id")
-        + " FROM participacionproyecto pp JOIN proyecto p ON p.id = pp.proyecto_id",
+        f" {nombre('proyecto.instrumento', 'p.instrumento')}, p.anio_concurso,"
+        f" {ROLES_PROYECTO} AS rol, p.anio_inicio, p.anio_fin, p.monto, {ROL_POR_FUENTE} AS rol_por_fuente,"
+        f" {FUENTES_PROYECTO} AS fuentes"
+        " FROM (SELECT DISTINCT proyecto_id, academico_id FROM participacionproyecto) pp"
+        " JOIN proyecto p ON p.id = pp.proyecto_id",
         "anio_inicio",
     ),
     "tesis": (
@@ -289,6 +321,7 @@ def nulos(df: pl.DataFrame) -> pl.DataFrame:
         "tipo",
         "fuente",
         "fuentes",
+        "rol_por_fuente",
         "academico_id",
         "observacion_id",
     }

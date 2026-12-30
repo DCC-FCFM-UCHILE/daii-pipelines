@@ -110,7 +110,8 @@ def _ficha(a: dict, pipeline: bool) -> None:
                 _capas(a["id"], tipo)
             else:
                 df = datos.gold(tipo).filter(pl.col("academico_id") == a["id"])
-                ui.tabla(df.drop([c for c in ("fuente", "fuentes", "confianza") if c in df.columns]), key=f"g_{tipo}")
+                procedencia = ("fuente", "fuentes", "rol_por_fuente", "confianza")
+                ui.tabla(df.drop([c for c in procedencia if c in df.columns]), key=f"g_{tipo}")
 
 
 def _ir(slug: str | None) -> None:
