@@ -21,6 +21,7 @@ from collections import defaultdict
 from collections.abc import Callable, Iterator
 from difflib import SequenceMatcher
 from functools import lru_cache
+from itertools import product
 from math import inf
 
 import polars as pl
@@ -566,14 +567,19 @@ def _clave_por_rango(filas: list[dict], grupo: list[int], rango: Callable[[int],
     return pl.Series([claves[r] for r in grupo], dtype=pl.String)
 
 
-def _unir_difusos(g: _Grupos, filas: list[dict], ok: Callable[[int, int], bool]) -> None:
-    """Une la primera fila de cada par de títulos casi iguales si `ok(fila_a, fila_b)`."""
+def _unir_difusos(
+    g: _Grupos, filas: list[dict], ok: Callable[[int, int], bool], reps: dict[str, list[int]] | None = None
+) -> None:
+    """Une cada par de títulos casi iguales si `ok(fila_a, fila_b)`.
+
+    Compara la primera fila de cada título, o las de `reps` si un mismo título puede ser de varios grupos.
+    """
     titulos = list({f["_t"]: None for f in filas if f["_t"]})
-    rep = {t: next(i for i, f in enumerate(filas) if f["_t"] == t) for t in titulos}
+    reps = reps or {t: [next(i for i, f in enumerate(filas) if f["_t"] == t)] for t in titulos}
     for a, b, r in pares_difusos(titulos):
-        i, j = rep[titulos[a]], rep[titulos[b]]
-        if ok(i, j):
-            g.unir(i, j, "titulo_difuso", round(r, 4))
+        for i, j in product(reps[titulos[a]], reps[titulos[b]]):
+            if ok(i, j):
+                g.unir(i, j, "titulo_difuso", round(r, 4))
 
 
 # --- proyectos -------------------------------------------------------------------------------------------------
@@ -642,7 +648,9 @@ def clave_proyecto(df: pl.DataFrame) -> pl.DataFrame:
         for i in distintos:
             if (j := next((j for j in con if not separados(j, i)), None)) is not None:
                 g.unir(j, i, "titulo_sin_codigo")
-    _unir_difusos(g, filas, lambda i, j: not separados(i, j))  # el veto cuida los códigos
+    # un título puede ser de varios proyectos: una fila de cada uno. El veto cuida los códigos
+    reps = {t: sorted({g.raiz(i): i for i in reversed(idx)}.values()) for t, idx in por_titulo.items()}
+    _unir_difusos(g, filas, lambda i, j: not separados(i, j), reps)
     grupo, aristas = g.resultado()
     clave = _clave_por_rango(
         filas, grupo, lambda i: (not filas[i]["codigo"], i), lambda f: f["codigo"] or "t:" + f["_t"]

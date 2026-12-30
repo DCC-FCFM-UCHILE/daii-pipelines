@@ -357,6 +357,17 @@ def test_proyecto_vigente_no_se_une_a_uno_que_termino_antes():
     assert a == b
 
 
+def test_proyecto_con_errata_se_une_al_del_mismo_periodo():
+    errata = "Ecosistemas microbianos y ambientale"
+    a, b, c = _proyectos(_periodo(2010, 2012), _periodo(2014, 2017), _periodo(2014, 2017, titulo=errata))[
+        "clave"
+    ].to_list()
+    assert a != b == c
+    # si no se toca con ninguno, tampoco basta con que el título sea casi igual
+    a, b = _proyectos(_periodo(2010, 2012), _periodo(2014, 2017, titulo=errata))["clave"].to_list()
+    assert a != b
+
+
 def test_proyecto_mismo_codigo_manda_sobre_los_periodos():
     out = _proyectos(
         {"titulo": "Uno", "codigo": "11161026", "anio_inicio": 2018, "anio_fin": 2019},
