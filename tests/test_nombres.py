@@ -53,7 +53,18 @@ def test_instrumento(financiamiento, esperado):
         ("Prof. Asistente", "asistente", None),
         ("Associate Professor, Department of Computer Science & Initiative on Data", "asociado", None),
         ("Full Professor of Physics department at University of Chile.", "titular", None),
-        ("Profesor Titular, Vicedecano", "titular", "Profesor Titular, Vicedecano"),  # las dos cosas
+        # las dos cosas: el cargo es lo que sobra al quitar la jerarquía
+        ("Profesor Titular, Vicedecano", "titular", "Vicedecano"),
+        ("Profesora Titular, Vicerrectora de Investigación", "titular", "Vicerrectora de Investigación"),
+        ("Directora de Innovación y Transferencia | Profesora Asociada", "asociado",
+         "Directora de Innovación y Transferencia"),
+        ("Profesora Titular y Secretaria Académica", "titular", "Secretaria Académica"),
+        ("Jefa de Carrera y Prof. Asistente", "asistente", "Jefa de Carrera"),
+        # casos reales: el área o la unidad no es un cargo
+        ("Profesor Titular Mercados Eléctricos", "titular", None),
+        ("Profesor Asociado (DCC/IDIA)", "asociado", None),
+        ("Associate Professor at the Department of Electrical Engineering", "asociado", None),
+        ("Profesor Asociado, Universidad de Chile", "asociado", None),
         ("Investigador Principal | Director de Relaciones Internacionales", None,
          "Investigador Principal | Director de Relaciones Internacionales"),
         ("Investigador Titular", None, "Investigador Titular"),  # titular, pero no de la carrera académica

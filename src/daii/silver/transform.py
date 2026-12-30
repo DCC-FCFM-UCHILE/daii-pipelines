@@ -118,7 +118,7 @@ JERARQUIA = [  # exige «profesor»: un «investigador titular» o un «associat
     ("asistente", _PROF + r"asistente\b|\bassistant professor\b"),
     ("instructor", r"\binstructora?\b"),
 ]
-FUNCION = r"\b(?:sub|vice)?(?:director|decan)[oa]?\b|\bjef[ea]\b|\bcoordinador|\bpresident|\b(?:dean|chair|head)\b"
+UNIDAD = r"(?:the )?(?:depart|dept|facult|school|escuela|institut|universi|centro|cent(?:er|re))"  # dónde, no qué cargo
 
 
 def classify(value: str | None, rules: list[tuple[str, str]], default: str = "otro") -> str:
@@ -190,11 +190,22 @@ def concursos(df: pl.DataFrame) -> pl.DataFrame:
 def separar_cargo(texto: str | None) -> dict[str, str | None]:
     """Las fuentes escriben juntos la jerarquía (Profesor Titular) y el cargo (Vicedecano).
 
-    Si el texto solo nombra una jerarquía, no hay cargo. Si nombra ambas cosas, el cargo conserva el texto completo.
+    Si nombra ambas cosas, el cargo es lo que va aparte: tras una coma, una barra o una «y». Lo que sigue pegado a la
+    jerarquía es el área o la unidad (Profesor Titular Mercados Eléctricos), no un cargo; una unidad suelta, tampoco.
     """
     jerarquia = classify(texto, JERARQUIA, default="") or None
-    solo_jerarquia = jerarquia and not re.search(FUNCION, (texto or "").lower())
-    return {"jerarquia": jerarquia, "cargo": None if solo_jerarquia else texto}
+    if not texto or not jerarquia:
+        return {"jerarquia": jerarquia, "cargo": texto}
+    cargos = []
+    for parte in re.split(r"\s*[,;|·]\s*|\s+[-–—]\s+", texto):
+        if m := re.search(dict(JERARQUIA)[jerarquia], parte, re.IGNORECASE):
+            antes = re.fullmatch(r"(.+?)\s+(?:y|e|and|&)\s+", parte[: m.start()])
+            despues = re.match(r"\s*(?:y|e|and|&)\s+(.+)", parte[m.end() :])
+            cargos += [x[1] for x in (antes, despues) if x]
+        else:
+            cargos.append(parte)
+    cargos = [x for x in cargos if x and not re.match(UNIDAD, x, re.IGNORECASE)]
+    return {"jerarquia": jerarquia, "cargo": ", ".join(cargos) or None}
 
 
 def personas(df: pl.DataFrame) -> pl.DataFrame:
