@@ -96,3 +96,33 @@ def test_se_puede_contar_por_concurso_y_no_se_confunde_con_el_inicio(tmp_path, m
     assert q("SELECT anio_inicio, anio_concurso FROM proyecto WHERE codigo = '1230002'") == [(2024, 2023)]
     # el dato deducido también dice de qué ítem salió
     assert q("SELECT COUNT(*) FROM evidencia WHERE tabla = 'proyecto' AND campo = 'anio_concurso'") == [(3,)]
+
+
+def test_el_concurso_sale_de_la_fuente_que_trae_el_codigo(tmp_path, monkeypatch):
+    """Caso real: DashAI está en dos sitios y solo el menos prioritario escribe el código."""
+    p = {"tipo": "proyecto", "titulo": "Plataforma inventada de aprendizaje automático"}
+    q = _gold(
+        tmp_path,
+        monkeypatch,
+        {
+            "sitio_aidan_hogan": [p | {"fuente": "ANID IDeA I+D", "anio_inicio": 2025}],
+            "orcid": [p | {"codigo": "I D25I10330", "fuente": "Subdirección de Investigación Aplicada"}],
+        },
+    )
+    assert q("SELECT programa, instrumento, anio_concurso, financiamiento FROM proyecto") == [
+        ("fondef", "idea_id", 2025, "ANID IDeA I+D")
+    ]
+    # los tres apuntan al ítem del código; el resto sigue saliendo de la fuente prioritaria
+    campos = dict(q("SELECT campo, item_id FROM evidencia WHERE tabla = 'proyecto' AND campo != ''"))
+    assert {campos[c] for c in ("programa", "instrumento", "anio_concurso")} == {"orcid/r1#1"}
+    assert {campos[c] for c in ("titulo", "financiamiento", "anio_inicio")} == {"sitio_aidan_hogan/r1#1"}
+
+
+def test_un_codigo_sin_anio_no_se_mezcla_con_el_de_otra_fuente(tmp_path, monkeypatch):
+    p = {"tipo": "proyecto", "titulo": "Anillo inventado de física de plasmas"}
+    q = _gold(
+        tmp_path,
+        monkeypatch,
+        {"sitio_aidan_hogan": [p | {"fuente": "Fondecyt Regular 2014"}], "orcid": [p | {"codigo": "ACT1405"}]},
+    )
+    assert q("SELECT programa, instrumento, anio_concurso FROM proyecto") == [("pia", "anillo", None)]

@@ -168,12 +168,14 @@ def familia(codigo: str | None) -> dict[str, str | int | None] | None:
 
 
 def concursos(df: pl.DataFrame) -> pl.DataFrame:
+    """Programa, instrumento y año de cada fila. `codigo_leido`: los tres salieron del código, no del texto."""
     leidos = []
     for codigo, fuente, titulo, programa in df.select(
         pl.col("codigo", "fuente", "titulo", "programa").cast(pl.String)
     ).iter_rows():
         # el código manda, también sobre el programa que se dedujo del texto
-        r = {"programa": programa} | (familia(codigo) or concurso(codigo, fuente))
+        leido = familia(codigo) or concurso(codigo, fuente)
+        r = {"programa": programa, "codigo_leido": "programa" in leido} | leido
         if r["programa"] == "pia" and not r["instrumento"]:
             r["instrumento"] = classify(f"{fuente or ''} {titulo or ''}", INSTRUMENTO_PIA, default="") or None
         leidos.append(r)
@@ -181,6 +183,7 @@ def concursos(df: pl.DataFrame) -> pl.DataFrame:
         pl.Series("programa", [r["programa"] for r in leidos], pl.String),
         pl.Series("instrumento", [r["instrumento"] for r in leidos], pl.String),
         pl.Series("anio_concurso", [r["anio_concurso"] for r in leidos], pl.Int64),
+        pl.Series("codigo_leido", [r["codigo_leido"] for r in leidos], pl.Boolean),
     )
 
 

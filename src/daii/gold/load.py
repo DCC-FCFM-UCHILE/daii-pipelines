@@ -146,10 +146,45 @@ def _academicos(silver: Path | None = None) -> tuple[list[dict], list[dict]]:
     return rows, ev
 
 
+CONCURSO = ("programa", "instrumento", "anio_concurso")
+
+
+def _concurso_del_codigo(proy: pl.DataFrame) -> pl.DataFrame:
+    """Programa, instrumento y año salen juntos de la fuente más prioritaria que trae un código reconocido.
+
+    Sin eso, si la fuente principal no escribe el código, se perdía lo que dijo el de otra. `item_concurso` = de qué
+    ítem salieron. Si nadie trae un código reconocido, cada fila queda como estaba.
+    """
+    leida = (
+        proy.with_columns(_prio=prio_expr())
+        .sort("_prio", maintain_order=True)
+        .filter("codigo_leido")
+        .unique("clave", keep="first", maintain_order=True)
+        .select("clave", *(pl.col(c).alias(f"_{c}") for c in CONCURSO), item_concurso="item_id")
+    )
+    hay = pl.col("item_concurso").is_not_null()
+    return (
+        proy.join(leida, on="clave", how="left", maintain_order="left")
+        .with_columns(
+            *(pl.when(hay).then(f"_{c}").otherwise(c).alias(c) for c in CONCURSO),
+            pl.col("item_concurso").fill_null(pl.col("item_id")),
+        )
+        .drop(f"_{c}" for c in CONCURSO)
+    )
+
+
 def _shared(
-    df: pl.DataFrame, key: pl.Expr, models: tuple[type[SQLModel], type[SQLModel]], entity: dict, link: dict
+    df: pl.DataFrame,
+    key: pl.Expr,
+    models: tuple[type[SQLModel], type[SQLModel]],
+    entity: dict,
+    link: dict,
+    origen: dict[str, str] | None = None,
 ) -> tuple[list[dict], list[dict], list[dict], list[dict]]:
-    """Separa una tabla silver por persona en (entidad compartida, puente, evidencia de ambas, fusiones)."""
+    """Separa una tabla silver por persona en (entidad compartida, puente, evidencia de ambas, fusiones).
+
+    `origen` = {campo: columna con su ítem}, para los que no salen de la fila de la fuente más prioritaria.
+    """
     if df.is_empty():
         return [], [], [], []
     df = df.with_columns(_key=key, _prio=prio_expr()).sort("_prio", maintain_order=True)
@@ -167,7 +202,7 @@ def _shared(
     return (
         _cols(ent, id="_key", **entity),
         _cols(bridge, academico_id="persona", **link),
-        _evidencia(ent_model, ent, ["_key"], {c: (src, "item_id") for c, src in entity.items()})
+        _evidencia(ent_model, ent, ["_key"], {c: (src, (origen or {}).get(c, "item_id")) for c, src in entity.items()})
         + _evidencia(
             link_model,
             bridge,
@@ -331,7 +366,7 @@ def build(
     proy = _read("proyecto", silver)
     if not proy.is_empty():
         tables[m.Proyecto], tables[m.ParticipacionProyecto], e, f = _shared(
-            proy,
+            _concurso_del_codigo(proy),
             pl.col("clave"),  # silver/dedup.py: el mismo proyecto entre fuentes y personas
             (m.Proyecto, m.ParticipacionProyecto),
             dict(
@@ -346,6 +381,7 @@ def build(
                 monto="monto",
             ),
             dict(proyecto_id="_key", rol="rol"),
+            origen=dict.fromkeys(CONCURSO, "item_concurso"),
         )
         ev += e
         fus += f
