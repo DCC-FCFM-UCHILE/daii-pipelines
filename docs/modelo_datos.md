@@ -491,9 +491,9 @@ Bronze y silver conservan los suyos, para que los datos ya descargados sigan sir
 | `Docencia.periodo` | `semestre` | Portafolio: «Periodo» |
 | `TituloGrado` | `formacion` | Portafolio: «Títulos o grados académicos» |
 | `MemoriaTesis` | `tesis` | Portafolio: pestaña «Memorias y tesis» |
-| `Proyecto.programa` | silver `programa` (se deduce de `fuente`) | Portafolio: «Programa»; ANID: `PROGRAMA` |
-| `Proyecto.instrumento` | silver `instrumento` (del código Fondecyt o de `fuente`) | ANID: `INSTRUMENTO`; en el Portafolio, «Fuente» |
-| `Proyecto.anio_concurso` | silver `anio_concurso` (del código Fondecyt o de `fuente`) | ANID: el año del nombre del concurso («Regular 2023»), no `AGNO_CONCURSO` |
+| `Proyecto.programa` | silver `programa` (del código con letras o de `fuente`) | Portafolio: «Programa»; ANID: `PROGRAMA` |
+| `Proyecto.instrumento` | silver `instrumento` (del código o de `fuente`) | ANID: `INSTRUMENTO`; en el Portafolio, «Fuente» |
+| `Proyecto.anio_concurso` | silver `anio_concurso` (del código o de `fuente`) | ANID: el año del nombre del concurso («Regular 2023»), no `AGNO_CONCURSO` |
 | `Proyecto.financiamiento` | `fuente` | Nombre propio: el texto original, sin equivalente público |
 | `Academico.jerarquia` y `cargo` | `cargo` | Portafolio: jerarquía en la cabecera y tabla «Cargos» |
 

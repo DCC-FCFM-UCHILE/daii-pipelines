@@ -12,7 +12,17 @@ from daii.config import academicos, catalogos
 from daii.flows.pipeline import all_spiders
 from daii.gold.load import catalogo
 from daii.silver.dedup import REGLAS_FUSION
-from daii.silver.transform import INSTRUMENTO, JERARQUIA, NIVEL_FORMACION, PROGRAMA, ROL_TESIS, TIPO_FONDECYT, TIPO_PUB
+from daii.silver.transform import (
+    FAMILIAS,
+    INSTRUMENTO,
+    INSTRUMENTO_PIA,
+    JERARQUIA,
+    NIVEL_FORMACION,
+    PROGRAMA,
+    ROL_TESIS,
+    TIPO_FONDECYT,
+    TIPO_PUB,
+)
 
 
 @pytest.mark.parametrize(
@@ -20,8 +30,11 @@ from daii.silver.transform import INSTRUMENTO, JERARQUIA, NIVEL_FORMACION, PROGR
     [
         ("publicacion.tipo", {k for k, _ in TIPO_PUB} | {"otro"}),
         ("academico.jerarquia", {k for k, _ in JERARQUIA}),
-        ("proyecto.programa", {k for k, _ in PROGRAMA} | {"otro"}),
-        ("proyecto.instrumento", {k for k, _ in INSTRUMENTO} | set(TIPO_FONDECYT.values())),
+        ("proyecto.programa", {k for k, _ in PROGRAMA} | {p for _, p, _ in FAMILIAS} | {"otro"}),
+        (
+            "proyecto.instrumento",
+            {k for k, _ in INSTRUMENTO + INSTRUMENTO_PIA} | set(TIPO_FONDECYT.values()) | {i for _, _, i in FAMILIAS},
+        ),
         ("titulogrado.nivel", {k for k, _ in NIVEL_FORMACION} | {"otro"}),
         ("direcciontesis.rol", {k for k, _ in ROL_TESIS} | {"otro"}),
         ("actividad.tipo", set(get_args(TipoActividad))),

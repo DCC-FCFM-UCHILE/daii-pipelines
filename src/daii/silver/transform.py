@@ -56,8 +56,8 @@ PROGRAMA = [  # el plan que financia
     ("fondecyt", r"fondecyt"),
     ("fondef", r"fondef|\bidea\b|\bid\d{2}i"),
     ("milenio", r"milenio|millennium|\bncn"),
-    ("basal", r"basal|centros? de excelencia|afb"),
-    ("anillo", r"anillo|\bpia\b|act\d"),
+    ("fondap", r"fondap"),  # antes que PIA: también financia «centros de excelencia»
+    ("pia", r"basal|centros? de excelencia|afb|anillo|\bpia\b|act\d"),
     ("fondequip", r"fondequip"),
     ("corfo", r"corfo"),
     ("anid_otro", r"anid|conicyt|subdirecci[oó]n de investigaci[oó]n aplicada"),
@@ -79,6 +79,38 @@ TIPO_FONDECYT = {
     "11": "iniciacion",
     "13": "exploracion",
 }
+INSTRUMENTO_PIA = [  # como en ANID: Anillos y Basal son instrumentos del Programa de Investigación Asociativa
+    ("basal", r"basal|centros? de excelencia|afb"),
+    ("anillo", r"anillo|act\d"),
+]
+# Códigos con letras: el comienzo dice programa e instrumento, y las dos cifras siguientes, el año del concurso.
+# Comprobados contra la base histórica de ANID. Las letras son propias de cada fondo: no hace falta mirar el texto.
+FAMILIAS = [  # (patrón, programa, instrumento)
+    (r"ID(?P<anio>1[4-7])(?:I[12]|A[LM])\d{4}", "fondef", "idea_dos_etapas"),
+    (r"ID(?P<anio>1[89]|2\d)I1\d{4}", "fondef", "idea_id"),
+    (r"IT(?P<anio>\d\d)(?:I\d{4,5}|[FM]\d{5})", "fondef", "idea_it"),
+    (r"TA(?P<anio>\d\d)I\d{5}", "fondef", "idea_ta"),
+    (r"CA(?P<anio>\d\d)I\d{5}", "fondef", "ciencia_aplicada"),
+    (r"D(?P<anio>\d\d)[EFIST]\d{4,5}", "fondef", "investigacion_desarrollo"),
+    (r"VIU(?P<anio>\d\d)(?:[EP]\d{3,4}|\d{4})", "fondef", "viu"),
+    (r"NAM(?P<anio>\d\d)I\d{4}", "fondef", "longevidad"),
+    (r"EQM(?P<anio>\d\d)\d{4}", "fondequip", "equipamiento_mediano"),
+    (r"EQY(?P<anio>\d\d)\d{4}", "fondequip", "equipamiento_mayor"),
+    (r"(?:ACT|ATE|ACM|SOC)(?P<anio>\d\d)\d{4}", "pia", "anillo"),
+    (r"(?:ACT|SOC)\d{2,4}", "pia", "anillo"),  # numeración antigua, sin año
+    (r"A?FB(?P<anio>\d\d)\d{4}", "pia", "basal"),
+    (r"P?FB\d{2,4}", "pia", "basal"),
+    (r"NC[NS](?:20(?=\d{4}))?(?P<anio>\d\d)\d{2,3}(?:R\d\d)?", "milenio", "nucleo"),
+    (r"IC[NS](?:20(?=\d{4}))?(?P<anio>\d\d)\d{2,3}", "milenio", "instituto"),
+    (r"15(?P<anio>2\d)A\d{4}", "fondap", "centro_fondap"),
+    (r"RED(?:ES|I)(?P<anio>\d\d)\d{4}", "pci", "redes"),
+    (r"FOVI(?P<anio>\d\d)\d{4}", "pci", "fovi"),
+    (r"(?:AMSUD|STIC|MATH)(?:20(?=\d{5}))?(?P<anio>\d\d)\d{3,4}", "pci", "amsud"),
+    (r"ECOS(?P<anio>\d\d)\d{4}", "pci", "ecos"),
+    (r"BMBF(?:20(?=\d{6}))?(?P<anio>\d\d)\d{4}", "pci", "bmbf"),
+    (r"QUIMAL(?P<anio>\d\d)\d{4}", "astronomia", "quimal"),
+    (r"CIA(?P<anio>\d\d)\d{4}", "scia", "centro_aplicado"),
+]
 _PROF = r"\b(?:prof\.|profesor(?:a|/a)?)\s+"
 JERARQUIA = [  # exige «profesor»: un «investigador titular» o un «associate director» no son jerarquías académicas
     ("titular", _PROF + r"titular\b|\bfull professor\b"),
@@ -104,23 +136,46 @@ def _anio_posible(anio: int) -> int | None:
     return anio if 1982 <= anio <= datetime.now(UTC).year + 1 else None
 
 
+def _anio(cifras: str) -> int | None:
+    """Año de dos cifras: "96" → 1996, "25" → 2025."""
+    return _anio_posible(int(cifras) + (1900 if int(cifras) >= 82 else 2000))
+
+
 def concurso(codigo: str | None, financiamiento: str | None) -> dict[str, str | int | None]:
     """Instrumento y año del concurso. Manda el código Fondecyt; si no hay, lo que diga el texto. No se adivina."""
     texto = financiamiento or ""
     nombrado = instrumento(texto)
     if nombrado or "fondecyt" in texto.lower():
         limpio = re.sub(r"\s", "", codigo or "")
-        if m := re.fullmatch(CODIGO_FONDECYT, limpio) if limpio else re.search(CODIGO_FONDECYT, texto):
-            siglo = 1900 if int(m[2]) >= 82 else 2000
-            if anio := _anio_posible(siglo + int(m[2])):
-                return {"instrumento": TIPO_FONDECYT[m[1]], "anio_concurso": anio}
+        m = re.fullmatch(CODIGO_FONDECYT, limpio) if limpio else re.search(CODIGO_FONDECYT, texto)
+        if m and (anio := _anio(m[2])):
+            return {"instrumento": TIPO_FONDECYT[m[1]], "anio_concurso": anio}
     anio = re.search(r"\b(?:19|20)\d{2}\b", texto) if nombrado else None
     return {"instrumento": nombrado, "anio_concurso": _anio_posible(int(anio[0])) if anio else None}
 
 
+def familia(codigo: str | None) -> dict[str, str | int | None] | None:
+    """Programa, instrumento y año que dice un código con letras (ID25I10330). None si no calza completo."""
+    limpio = re.sub(r"[^A-Z0-9]", "", (codigo or "").upper())  # "EQM-120111" y "NCN2024_068" sin guiones ni espacios
+    for patron, programa, instr in FAMILIAS:
+        if m := re.fullmatch(patron, limpio):
+            cifras = m.groupdict().get("anio")
+            return {"programa": programa, "instrumento": instr, "anio_concurso": _anio(cifras) if cifras else None}
+    return None
+
+
 def concursos(df: pl.DataFrame) -> pl.DataFrame:
-    leidos = [concurso(c, f) for c, f in df.select(pl.col("codigo", "fuente").cast(pl.String)).iter_rows()]
+    leidos = []
+    for codigo, fuente, titulo, programa in df.select(
+        pl.col("codigo", "fuente", "titulo", "programa").cast(pl.String)
+    ).iter_rows():
+        # el código con letras manda, también sobre el programa que se dedujo del texto
+        r = {"programa": programa} | (familia(codigo) or concurso(codigo, fuente))
+        if r["programa"] == "pia" and not r["instrumento"]:
+            r["instrumento"] = classify(f"{fuente or ''} {titulo or ''}", INSTRUMENTO_PIA, default="") or None
+        leidos.append(r)
     return df.with_columns(
+        pl.Series("programa", [r["programa"] for r in leidos], pl.String),
         pl.Series("instrumento", [r["instrumento"] for r in leidos], pl.String),
         pl.Series("anio_concurso", [r["anio_concurso"] for r in leidos], pl.Int64),
     )

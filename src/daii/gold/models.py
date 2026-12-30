@@ -91,10 +91,8 @@ class Proyecto(SQLModel, table=True):
     id: str = Field(primary_key=True)  # código o hash del título
     titulo: str
     codigo: str | None = None
-    programa: str = Field(index=True)  # fondecyt|fondef|milenio|basal|anillo|corfo|anid_otro|otro
-    instrumento: str | None = Field(
-        default=None, index=True
-    )  # regular|iniciacion|postdoctorado...; vacío si no se sabe
+    programa: str = Field(index=True)  # fondecyt|fondef|pia|milenio|fondap|corfo|...|otro
+    instrumento: str | None = Field(default=None, index=True)  # regular|idea_id|anillo|basal...; vacío si no se sabe
     anio_concurso: int | None = Field(default=None, index=True)  # "Regular 2023" → 2023; no es el año de inicio
     financiamiento: str | None = None  # quién financia, con el texto de la fuente: "Fondecyt Regular 2024"
     anio_inicio: int | None = None

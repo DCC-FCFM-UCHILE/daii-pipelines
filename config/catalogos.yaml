@@ -40,8 +40,11 @@ proyecto.programa:
   fondef: FONDEF
   fondequip: FONDEQUIP
   milenio: Iniciativa Científica Milenio
-  basal: Financiamiento Basal
-  anillo: Anillos (PIA)
+  fondap: FONDAP
+  pia: Programa de Investigación Asociativa (PIA)
+  pci: Cooperación Internacional
+  astronomia: Astronomía (ANID)
+  scia: Centros e Investigación Asociativa
   corfo: CORFO
   anid_otro: Otro programa ANID
   otro: Otro
@@ -54,6 +57,28 @@ proyecto.instrumento:
   tesis_doctorado: Completar tesis de doctorado
   cooperacion: Incentivo a la cooperación internacional
   exploracion: Exploración
+  idea_dos_etapas: IDeA en dos etapas
+  idea_id: IDeA I+D
+  idea_it: IDeA Investigación Tecnológica
+  idea_ta: IDeA Tecnologías Avanzadas
+  ciencia_aplicada: Ciencia Aplicada
+  investigacion_desarrollo: Investigación y Desarrollo
+  viu: Valorización de la Investigación en la Universidad (VIU)
+  longevidad: Desafío Longevidad Saludable
+  equipamiento_mediano: Equipamiento Mediano
+  equipamiento_mayor: Equipamiento Mayor
+  anillo: Anillos
+  basal: Financiamiento Basal
+  nucleo: Núcleos Milenio
+  instituto: Institutos Milenio
+  centro_fondap: Centros FONDAP
+  redes: Redes Internacionales
+  fovi: Fomento a la Vinculación Internacional (FOVI)
+  amsud: AmSud (STIC, MATH, CLIMAT)
+  ecos: ECOS
+  bmbf: BMBF Alemania
+  quimal: Fondo Quimal
+  centro_aplicado: Centros de Investigación Aplicada
 
 titulogrado.nivel:
   doctorado: Doctorado
