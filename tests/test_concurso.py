@@ -39,7 +39,44 @@ from daii.silver.transform import concurso
     ],
 )
 def test_concurso(codigo, financiamiento, instrumento, anio):
-    assert concurso(codigo, financiamiento) == {"instrumento": instrumento, "anio_concurso": anio}
+    leido = concurso(codigo, financiamiento)
+    assert (leido["instrumento"], leido["anio_concurso"]) == (instrumento, anio)
+
+
+@pytest.mark.parametrize(
+    ("codigo", "financiamiento", "programa"),
+    [
+        ("1230456", "Regular", "fondecyt"),  # la página nombra el instrumento, pero no el fondo
+        ("11240123", "Iniciación en Investigación", "fondecyt"),
+        (None, "Regular 1250098", "fondecyt"),  # el código viene dentro del texto
+        (None, "Regular", None),  # sin código no hay prueba: queda lo que diga el texto
+        ("1500001", "Regular", None),  # código mal copiado (sería el concurso 2050)
+        ("1598741", "Google", None),  # la forma calza, pero nada nombra a Fondecyt
+    ],
+)
+def test_un_codigo_fondecyt_tambien_dice_el_programa(codigo, financiamiento, programa):
+    assert concurso(codigo, financiamiento).get("programa") == programa
+
+
+def test_el_programa_no_contradice_al_instrumento(tmp_path, monkeypatch):
+    p = {"tipo": "proyecto", "rol": "IR"}
+    q = _gold(
+        tmp_path,
+        monkeypatch,
+        {
+            "orcid": [
+                p | {"titulo": "A redes inventadas", "codigo": "1230456", "fuente": "Regular"},
+                # «basal» en el título no lo vuelve PIA: manda el código
+                p | {"titulo": "B metabolismo basal de peces", "codigo": "3240123", "fuente": "Postdoctorado"},
+                p | {"titulo": "C sin código", "fuente": "Regular"},
+            ]
+        },
+    )
+    assert q("SELECT programa, instrumento, anio_concurso FROM proyecto ORDER BY titulo") == [
+        ("fondecyt", "regular", 2023),
+        ("fondecyt", "postdoctorado", 2024),
+        ("otro", "regular", None),
+    ]
 
 
 def test_se_puede_contar_por_concurso_y_no_se_confunde_con_el_inicio(tmp_path, monkeypatch):

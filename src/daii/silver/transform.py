@@ -142,14 +142,17 @@ def _anio(cifras: str) -> int | None:
 
 
 def concurso(codigo: str | None, financiamiento: str | None) -> dict[str, str | int | None]:
-    """Instrumento y año del concurso. Manda el código Fondecyt; si no hay, lo que diga el texto. No se adivina."""
+    """Instrumento y año del concurso. Manda el código Fondecyt; si no hay, lo que diga el texto. No se adivina.
+
+    Si se leyó el código, trae también `programa`: una página que solo dice «Regular» no nombra a Fondecyt.
+    """
     texto = financiamiento or ""
     nombrado = instrumento(texto)
     if nombrado or "fondecyt" in texto.lower():
         limpio = re.sub(r"\s", "", codigo or "")
         m = re.fullmatch(CODIGO_FONDECYT, limpio) if limpio else re.search(CODIGO_FONDECYT, texto)
         if m and (anio := _anio(m[2])):
-            return {"instrumento": TIPO_FONDECYT[m[1]], "anio_concurso": anio}
+            return {"programa": "fondecyt", "instrumento": TIPO_FONDECYT[m[1]], "anio_concurso": anio}
     anio = re.search(r"\b(?:19|20)\d{2}\b", texto) if nombrado else None
     return {"instrumento": nombrado, "anio_concurso": _anio_posible(int(anio[0])) if anio else None}
 
@@ -169,7 +172,7 @@ def concursos(df: pl.DataFrame) -> pl.DataFrame:
     for codigo, fuente, titulo, programa in df.select(
         pl.col("codigo", "fuente", "titulo", "programa").cast(pl.String)
     ).iter_rows():
-        # el código con letras manda, también sobre el programa que se dedujo del texto
+        # el código manda, también sobre el programa que se dedujo del texto
         r = {"programa": programa} | (familia(codigo) or concurso(codigo, fuente))
         if r["programa"] == "pia" and not r["instrumento"]:
             r["instrumento"] = classify(f"{fuente or ''} {titulo or ''}", INSTRUMENTO_PIA, default="") or None
