@@ -142,7 +142,7 @@ RESPALDO = "SELECT item_id FROM evidencia WHERE tabla = 'participacionproyecto' 
 
 def _en_pantalla(q) -> list[dict]:
     """Los proyectos de la persona tal como los lee el explorador."""
-    columnas = ("titulo", "rol", "rol_por_fuente")
+    columnas = ("academico_id", "titulo", "rol", "rol_por_fuente", "fuentes")
     return [
         dict(zip(columnas, f, strict=True))
         for f in q(f"SELECT {', '.join(columnas)} FROM ({explorador.TIPOS['proyecto'][1]})")
@@ -292,3 +292,24 @@ def test_migracion_conserva_las_participaciones(tmp_path):
     hasta("0007", command.downgrade)
     assert q(filas) == [("1", "ana", "PI"), ("1", "beto", None)]
     assert q(evidencia) == antes
+
+
+def test_cada_persona_ve_solo_su_rol_y_sus_fuentes(tmp_path, monkeypatch):
+    """Dos personas en un mismo proyecto: ni el rol ni las fuentes de una aparecen en la fila de la otra."""
+    otra = "matias-toro"
+    q = _gold(
+        tmp_path, monkeypatch, {"orcid": [P | {"rol": "Director"}], "dblp": [P | {"rol": "Co-PI", "persona": otra}]}
+    )
+    filas = {f["academico_id"]: (f["rol"], f["rol_por_fuente"], f["fuentes"]) for f in _en_pantalla(q)}
+    assert filas == {
+        "aidan-hogan": ("Director/a", "ORCID: Director", '["orcid"]'),
+        otra: ("Coinvestigador/a", "DBLP: Co-PI", '["dblp"]'),
+    }
+
+
+def test_la_consulta_de_proyectos_busca_la_evidencia_por_fila(tmp_path, monkeypatch):
+    """Si SQLite recorre toda la evidencia por cada proyecto, la pantalla tarda segundos."""
+    q = _gold(tmp_path, monkeypatch, {"orcid": [P | {"rol": "Director"}]})
+    plan = [paso[3] for paso in q("EXPLAIN QUERY PLAN " + explorador.TIPOS["proyecto"][1])]
+    evidencia = [paso for paso in plan if " e " in paso]
+    assert evidencia and all("fila_id=?" in paso for paso in evidencia), plan

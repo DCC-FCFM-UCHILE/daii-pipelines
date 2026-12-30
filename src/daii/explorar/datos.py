@@ -64,7 +64,8 @@ _FUENTE = "COALESCE((SELECT nombre FROM catalogo WHERE campo = 'itembronze.spide
 ROL_POR_FUENTE = _de_la_pareja(f"group_concat({_dicho(_FUENTE + " || ': ' || e.valor")}, '; ' ORDER BY {_ORDEN})")
 FUENTES_PROYECTO = _de_la_pareja(
     "json_group_array(DISTINCT i.spider ORDER BY i.spider)",
-    "JOIN evidencia e ON e.tabla = 'participacionproyecto' AND e.campo = ''"
+    # CROSS JOIN: SQLite respeta el orden escrito. Si no, recorre toda la evidencia por cada proyecto (3 s con 2.400)
+    "CROSS JOIN evidencia e ON e.tabla = 'participacionproyecto' AND e.campo = ''"
     " AND e.fila_id = json_array(r.proyecto_id, r.academico_id, r.rol) JOIN itembronze i ON i.id = e.item_id",
 )
 

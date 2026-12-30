@@ -81,7 +81,8 @@ def test_separar_cargo(texto, jerarquia, cargo):
 def _gold(tmp_path, monkeypatch, items: dict[str, list[dict]]):
     """Bronze inventado → silver → gold, con todas las fuentes activas para la persona."""
     monkeypatch.setattr(config, "FUENTES", tmp_path / "fuentes.yaml")
-    config.guardar_fuentes("aidan-hogan", list(items), [*items, "sitio_aidan_hogan"])
+    for persona in {f.get("persona", "aidan-hogan") for filas in items.values() for f in filas}:
+        config.guardar_fuentes(persona, list(items), [*items, f"sitio_{persona.replace('-', '_')}"])
     runs = []
     for spider, filas in items.items():
         run = tmp_path / "bronze" / spider / "r1"
