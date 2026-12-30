@@ -134,7 +134,7 @@ def _academicos(silver: Path | None = None) -> tuple[list[dict], list[dict]]:
             "orcid": a.get("perfiles", {}).get("orcid"),
         }
         origen: dict[str, str | None] = dict.fromkeys(row, CONFIG_ITEM)
-        for f in ("cargo", "email", "foto_url", "bio"):
+        for f in ("jerarquia", "cargo", "email", "foto_url", "bio"):
             elegido = next((r for r in cand if r.get(f)), None)
             row[f] = elegido[f] if elegido else None
             origen[f] = elegido["item_id"] if elegido else None
@@ -236,7 +236,7 @@ def build(
                 url_organizacion="url_organizacion",
             ),
         ),
-        m.Formacion: (
+        m.TituloGrado: (
             "formacion",
             dict(
                 academico_id="persona",
@@ -337,8 +337,9 @@ def build(
             dict(
                 titulo="titulo",
                 codigo="codigo",
+                programa="programa",
                 instrumento="instrumento",
-                fuente_texto="fuente",
+                financiamiento="fuente",
                 anio_inicio="anio_inicio",
                 anio_fin="anio_fin",
                 monto="monto",
@@ -350,10 +351,10 @@ def build(
 
     tesis = _read("tesis", silver)
     if not tesis.is_empty():
-        tables[m.Tesis], tables[m.DireccionTesis], e, f = _shared(
+        tables[m.MemoriaTesis], tables[m.DireccionTesis], e, f = _shared(
             tesis,
             pl.col("clave").map_elements(_hid, return_dtype=pl.String),  # silver/dedup.py
-            (m.Tesis, m.DireccionTesis),
+            (m.MemoriaTesis, m.DireccionTesis),
             dict(
                 titulo="titulo",
                 anio="anio",
@@ -363,7 +364,7 @@ def build(
                 estado="estado",
                 url="url_destino",
             ),
-            dict(tesis_id="_key", rol="rol_norm"),
+            dict(memoria_tesis_id="_key", rol="rol_norm"),
         )
         ev += e
         fus += f
@@ -374,27 +375,27 @@ def build(
         cursos = dict_.with_columns(pl.col("item_ids").explode().over("curso_id", mapping_strategy="join")).unique(
             "curso_id", keep="first", maintain_order=True
         )
-        tables[m.Curso] = _cols(cursos, id="curso_id", codigo="codigo_curso", nombre="nombre_curso")
+        tables[m.Asignatura] = _cols(cursos, id="curso_id", codigo="codigo_curso", nombre="nombre_curso")
         ev += _evidencia(
-            m.Curso,
+            m.Asignatura,
             cursos,
             ["curso_id"],
             {"codigo": ("codigo_curso", "item_id"), "nombre": ("nombre_curso", "item_id")},
         )
-        tables[m.Dictacion] = _cols(
+        tables[m.Docencia] = _cols(
             dict_,
             id="id",
-            curso_id="curso_id",
+            asignatura_id="curso_id",
             academico_id="persona",
             anio="anio",
-            semestre="semestre",
+            periodo="semestre",
             rol="rol",
             institucion="institucion",
         )
-        mapping = dict(anio="anio", semestre="semestre", rol="rol", institucion="institucion")
+        mapping = dict(anio="anio", periodo="semestre", rol="rol", institucion="institucion")
         dict_, campos = _origen(dict_, mapping)
-        ev += _evidencia(m.Dictacion, dict_, ["id"], campos)
-        fus += _fusiones(m.Dictacion, dict_, ["id"])
+        ev += _evidencia(m.Docencia, dict_, ["id"], campos)
+        fus += _fusiones(m.Docencia, dict_, ["id"])
 
     prod = _read("producto", silver)
     if not prod.is_empty():

@@ -46,26 +46,27 @@ TIPOS: dict[str, tuple[str, str, str | None]] = {
     ),
     "proyecto": (
         "Proyectos",
-        f"SELECT pp.academico_id, p.titulo, p.codigo, {nombre('proyecto.instrumento', 'p.instrumento')}, pp.rol,"
+        f"SELECT pp.academico_id, p.titulo, p.codigo, {nombre('proyecto.programa', 'p.programa')},"
+        f" {nombre('proyecto.instrumento', 'p.instrumento')}, pp.rol,"
         " p.anio_inicio, p.anio_fin, p.monto, "
         + fuentes("participacionproyecto", "pp.proyecto_id", "pp.academico_id")
         + " FROM participacionproyecto pp JOIN proyecto p ON p.id = pp.proyecto_id",
         "anio_inicio",
     ),
     "tesis": (
-        "Tesis",
+        "Memorias y tesis",
         "SELECT d.academico_id, t.titulo, t.estudiante, t.nivel, t.anio, t.programa, "
         + nombre("direcciontesis.rol", "d.rol")
         + ", t.url, "
-        + fuentes("direcciontesis", "d.tesis_id", "d.academico_id")
-        + " FROM direcciontesis d JOIN tesis t ON t.id = d.tesis_id",
+        + fuentes("direcciontesis", "d.memoria_tesis_id", "d.academico_id")
+        + " FROM direcciontesis d JOIN memoriatesis t ON t.id = d.memoria_tesis_id",
         "anio",
     ),
     "dictacion": (
         "Docencia",
-        "SELECT d.academico_id, c.codigo, c.nombre, d.anio, d.semestre, d.rol, d.institucion, "
-        + fuentes("dictacion", "d.id")
-        + " FROM dictacion d JOIN curso c ON c.id = d.curso_id",
+        "SELECT d.academico_id, c.codigo, c.nombre, d.anio, d.periodo, d.rol, d.institucion, "
+        + fuentes("docencia", "d.id")
+        + " FROM docencia d JOIN asignatura c ON c.id = d.asignatura_id",
         "anio",
     ),
     "actividad": (
@@ -87,10 +88,9 @@ TIPOS: dict[str, tuple[str, str, str | None]] = {
         "anio",
     ),
     "formacion": (
-        "Formación",
-        f"SELECT academico_id, {nombre('formacion.nivel', 'formacion.nivel')}, grado, institucion, anio, titulo_tesis, "
-        + fuentes("formacion", "formacion.id")
-        + " FROM formacion",
+        "Títulos y grados",
+        f"SELECT academico_id, {nombre('titulogrado.nivel', 'titulogrado.nivel')}, grado, institucion, anio,"
+        " titulo_tesis, " + fuentes("titulogrado", "titulogrado.id") + " FROM titulogrado",
         "anio",
     ),
     "afiliacion": (

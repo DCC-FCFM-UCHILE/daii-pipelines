@@ -20,6 +20,12 @@ academico.unidad:
   DG: Departamento de Geología
   IDIA: Iniciativa de Datos e Inteligencia Artificial
 
+academico.jerarquia:
+  titular: Profesor/a Titular
+  asociado: Profesor/a Asociado/a
+  asistente: Profesor/a Asistente
+  instructor: Instructor/a
+
 publicacion.tipo:
   revista: Artículo en revista
   conferencia: Artículo en conferencia
@@ -29,7 +35,7 @@ publicacion.tipo:
   tesis: Tesis
   otro: Otro
 
-proyecto.instrumento:
+proyecto.programa:
   fondecyt: FONDECYT
   fondef: FONDEF
   fondequip: FONDEQUIP
@@ -37,10 +43,15 @@ proyecto.instrumento:
   basal: Financiamiento Basal
   anillo: Anillos (PIA)
   corfo: CORFO
-  anid_otro: Otro instrumento ANID
+  anid_otro: Otro programa ANID
   otro: Otro
 
-formacion.nivel:
+proyecto.instrumento:
+  regular: Regular
+  iniciacion: Iniciación
+  postdoctorado: Postdoctorado
+
+titulogrado.nivel:
   doctorado: Doctorado
   magister: Magíster
   titulo_profesional: Título profesional

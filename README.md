@@ -86,7 +86,7 @@ flowchart LR
 |---|---|---|
 | bronze | `data/bronze/<spider>/<run_id>/` | Ítems validados (`items.jsonl`), respuestas archivadas (`pages/`, gzip), índice de páginas (`pages.jsonl`), estadísticas (`stats.json`) y evaluación de calidad (`quality.json`) |
 | silver | `data/versions/<build_id>/silver/<tipo>.parquet` | Datos normalizados y deduplicados por tipo. Las publicaciones incluyen `fuentes` y `confianza` |
-| gold | `data/gold/daii.sqlite` | Modelo relacional (`src/daii/gold/models.py`): entidades compartidas (publicación, proyecto, tesis, curso, producto) con tablas puente a `academico` y estado de cada scraper (`scraperun`) |
+| gold | `data/gold/daii.sqlite` | Modelo relacional (`src/daii/gold/models.py`): entidades compartidas (publicación, proyecto, memoria o tesis, asignatura, producto), con los nombres del Portafolio Académico y ANID ([equivalencias](docs/modelo_datos.md)), con tablas puente a `academico` y estado de cada scraper (`scraperun`) |
 
 ## Fuentes
 

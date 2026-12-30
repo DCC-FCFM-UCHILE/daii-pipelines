@@ -18,7 +18,7 @@ flowchart LR
     S1 --> S2
     subgraph Gold["Gold: entre personas"]
         G1["Académico: datos de la configuración<br/>y campos de la fuente más prioritaria"]
-        G2["Obras compartidas (publicación, proyecto,<br/>tesis, curso, producto):<br/>una fila por obra"]
+        G2["Obras compartidas (publicación, proyecto,<br/>memoria, asignatura, producto):<br/>una fila por obra"]
         G3["Enlace entre cada persona<br/>y cada obra"]
         G4["Evidencia: de qué ítem de bronze<br/>salió cada fila y cada campo"]
     end
@@ -44,12 +44,12 @@ IDENTIDAD = [
         "Fila de la fuente más prioritaria",
     ),
     (
-        "Tesis",
+        "Memoria o tesis",
         "Título (o casi igual) con año ±1; sin título: el mismo estudiante",
         "Silver (clave) y gold",
         "Fila de la fuente más prioritaria",
     ),
-    ("Curso", "Código → nombre normalizado", "Silver", "Gana la primera fila que llegó"),
+    ("Asignatura", "Código → nombre normalizado", "Silver", "Gana la primera fila que llegó"),
     ("Producto", "Nombre normalizado", "Gold", "Fila de la fuente más prioritaria"),
     (
         "Académico",
@@ -58,10 +58,10 @@ IDENTIDAD = [
         "Nombre, unidad y ORCID salen de la configuración; el resto, por prioridad",
     ),
     (
-        "Formación, afiliación, área, distinción, actividad, dictación, perfil, link, página",
+        "Título o grado, afiliación, área, distinción, actividad, docencia, perfil, link, página",
         "Regla propia de cada tabla (ver la sección «Deduplicación» del README)",
         "Silver, por persona",
-        "Campo a campo por prioridad; en dictación los roles se unen",
+        "Campo a campo por prioridad; en docencia los roles se unen",
     ),
 ]
 
@@ -134,7 +134,7 @@ def pagina() -> None:
     st.subheader("Prioridad de fuentes")
     st.caption(
         "Gana el número más bajo. Se aplica campo a campo (publicaciones, académico) o a la fila completa "
-        "(proyecto, tesis)."
+        "(proyecto, memoria o tesis)."
     )
     ui.tabla(_prioridades(), key="conciliacion_prioridad", altura="content")
     st.caption(

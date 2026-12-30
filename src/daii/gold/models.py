@@ -2,12 +2,15 @@
 simplificaciones:
 
 - Solo los académicos son filas propias (`Academico`). Coautores y estudiantes quedan como texto
-  (`Publicacion.autores`, `Tesis.estudiante`) hasta que haga falta identificarlos.
+  (`Publicacion.autores`, `MemoriaTesis.estudiante`) hasta que haga falta identificarlos.
 - Las organizaciones de las afiliaciones quedan como texto (`Afiliacion.organizacion`). Falta normalizarlas
   a una tabla `Organizacion` con ROR.
 
-Entidades compartidas (publicación, proyecto, tesis, curso, producto) tienen clave estable (DOI, código o hash)
-y una tabla puente hacia `Academico`. Así se arma la red de colaboración.
+Nombres: los que se muestran públicamente en el Portafolio Académico y en la base de proyectos de ANID. Bronze y silver
+conservan los suyos (`dictacion`, `formacion`, `tesis`, `fuente`): así los datos ya descargados siguen sirviendo.
+
+Entidades compartidas (publicación, proyecto, memoria o tesis, asignatura, producto) tienen clave estable (DOI, código o
+hash) y una tabla puente hacia `Academico`. Así se arma la red de colaboración.
 
 Trazabilidad: toda fila (salvo `ScrapeRun` y `DataRelease`) tiene `Evidencia` hacia los ítems bronze que la respaldan
 y, cuando hubo que elegir entre fuentes, hacia el ítem del que salió cada campo. Fusionar dos filas (deduplicador) es
@@ -21,7 +24,8 @@ class Academico(SQLModel, table=True):
     id: str = Field(primary_key=True)  # identificador (slug) de config/academicos.yaml
     nombre: str
     unidad: str | None = Field(default=None, index=True)  # unidad principal (config)
-    cargo: str | None = None
+    jerarquia: str | None = Field(default=None, index=True)  # titular|asociado|asistente|instructor
+    cargo: str | None = None  # función que ejerce: Director, Vicedecano...
     orcid: str | None = None
     email: str | None = None
     foto_url: str | None = None
@@ -46,7 +50,7 @@ class Afiliacion(SQLModel, table=True):
     url_organizacion: str | None = None
 
 
-class Formacion(SQLModel, table=True):
+class TituloGrado(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     academico_id: str = Field(foreign_key="academico.id", index=True)
     nivel: str  # doctorado|magister|titulo_profesional|licenciatura|postdoctorado|otro
@@ -87,8 +91,9 @@ class Proyecto(SQLModel, table=True):
     id: str = Field(primary_key=True)  # código o hash del título
     titulo: str
     codigo: str | None = None
-    instrumento: str = Field(index=True)  # fondecyt|fondef|milenio|basal|anillo|corfo|anid_otro|otro
-    fuente_texto: str | None = None
+    programa: str = Field(index=True)  # fondecyt|fondef|milenio|basal|anillo|corfo|anid_otro|otro
+    instrumento: str | None = Field(default=None, index=True)  # regular|iniciacion|postdoctorado; vacío si no se sabe
+    financiamiento: str | None = None  # quién financia, con el texto de la fuente: "Fondecyt Regular 2024"
     anio_inicio: int | None = None
     anio_fin: int | None = None
     monto: str | None = None
@@ -100,35 +105,35 @@ class ParticipacionProyecto(SQLModel, table=True):
     rol: str | None = None
 
 
-class Tesis(SQLModel, table=True):
+class MemoriaTesis(SQLModel, table=True):
     id: str = Field(primary_key=True)
     titulo: str | None = None  # varias fuentes listan estudiantes sin título
     anio: int | None = None
     nivel: str | None = None
     estudiante: str | None = None
-    programa: str | None = None
+    programa: str | None = None  # programa de estudios
     estado: str | None = None
     url: str | None = None
 
 
 class DireccionTesis(SQLModel, table=True):
-    tesis_id: str = Field(foreign_key="tesis.id", primary_key=True)
+    memoria_tesis_id: str = Field(foreign_key="memoriatesis.id", primary_key=True)
     academico_id: str = Field(foreign_key="academico.id", primary_key=True)
     rol: str  # guia|coguia|comision|otro
 
 
-class Curso(SQLModel, table=True):
+class Asignatura(SQLModel, table=True):
     id: str = Field(primary_key=True)  # código o hash del nombre
     codigo: str | None = None
     nombre: str
 
 
-class Dictacion(SQLModel, table=True):
+class Docencia(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
-    curso_id: str = Field(foreign_key="curso.id", index=True)
+    asignatura_id: str = Field(foreign_key="asignatura.id", index=True)
     academico_id: str = Field(foreign_key="academico.id", index=True)
     anio: int | None = None
-    semestre: str | None = None
+    periodo: str | None = None  # Otoño|Primavera|Verano
     rol: str | None = None
     institucion: str | None = None
 

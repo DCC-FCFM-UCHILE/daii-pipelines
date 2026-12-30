@@ -51,7 +51,7 @@ NIVEL_FORMACION = [
     ("titulo_profesional", r"ingenier|engineer|t[ií]tulo"),
     ("licenciatura", r"licenci|bachelor|b\.? ?sc|bachiller"),
 ]
-INSTRUMENTO = [
+PROGRAMA = [  # el plan que financia
     ("fondecyt", r"fondecyt"),
     ("fondef", r"fondef|\bidea\b|\bid\d{2}i"),
     ("milenio", r"milenio|millennium|\bncn"),
@@ -61,11 +61,46 @@ INSTRUMENTO = [
     ("corfo", r"corfo"),
     ("anid_otro", r"anid|conicyt|subdirecci[oó]n de investigaci[oó]n aplicada"),
 ]
+INSTRUMENTO = [  # la herramienta del programa. Ojo: ni «U-Inicia» ni «Iniciativa Milenio» son Iniciación
+    ("regular", r"\bregular\b"),
+    ("iniciacion", r"\biniciaci[oó]n\b"),
+    ("postdoctorado", r"\bpost-?doc"),
+]
+_PROF = r"\b(?:prof\.|profesor(?:a|/a)?)\s+"
+JERARQUIA = [  # exige «profesor»: un «investigador titular» o un «associate director» no son jerarquías académicas
+    ("titular", _PROF + r"titular\b|\bfull professor\b"),
+    ("asociado", _PROF + r"asociad[oa]\b|\bassociate professor\b"),
+    ("asistente", _PROF + r"asistente\b|\bassistant professor\b"),
+    ("instructor", r"\binstructora?\b"),
+]
+FUNCION = r"\b(?:sub|vice)?(?:director|decan)[oa]?\b|\bjef[ea]\b|\bcoordinador|\bpresident|\b(?:dean|chair|head)\b"
 
 
 def classify(value: str | None, rules: list[tuple[str, str]], default: str = "otro") -> str:
     v = (value or "").lower()
     return next((k for k, rx in rules if re.search(rx, v)), default)
+
+
+def instrumento(financiamiento: str | None) -> str | None:
+    """Instrumento que nombra la fuente ("Fondecyt Regular 2024" → regular). None si no lo dice: no se adivina."""
+    return classify(financiamiento, INSTRUMENTO, default="") or None
+
+
+def separar_cargo(texto: str | None) -> dict[str, str | None]:
+    """Las fuentes escriben juntos la jerarquía (Profesor Titular) y el cargo (Vicedecano).
+
+    Si el texto solo nombra una jerarquía, no hay cargo. Si nombra ambas cosas, el cargo conserva el texto completo.
+    """
+    jerarquia = classify(texto, JERARQUIA, default="") or None
+    solo_jerarquia = jerarquia and not re.search(FUNCION, (texto or "").lower())
+    return {"jerarquia": jerarquia, "cargo": None if solo_jerarquia else texto}
+
+
+def personas(df: pl.DataFrame) -> pl.DataFrame:
+    if "cargo" not in df.columns:
+        return df
+    partes = [separar_cargo(t) for t in df["cargo"].to_list()]
+    return df.with_columns(pl.Series(c, [p[c] for p in partes], pl.String) for c in ("jerarquia", "cargo"))
 
 
 def prio_expr() -> pl.Expr:
@@ -163,15 +198,18 @@ def publicaciones(df: pl.DataFrame) -> pl.DataFrame:
 
 
 TRANSFORMS = {
+    "persona": personas,
     "publicacion": publicaciones,
     "formacion": lambda df: df.with_columns(
         nivel=pl.col("grado").map_elements(lambda v: classify(v, NIVEL_FORMACION), return_dtype=pl.String)
     ),
     "proyecto": lambda df: df.with_columns(
         codigo=pl.col("codigo").cast(pl.String).str.strip_chars(),
-        instrumento=pl.concat_str("fuente", "titulo", separator=" ", ignore_nulls=True).map_elements(
-            lambda v: classify(v, INSTRUMENTO), return_dtype=pl.String
+        programa=pl.concat_str("fuente", "titulo", separator=" ", ignore_nulls=True).map_elements(
+            lambda v: classify(v, PROGRAMA), return_dtype=pl.String
         ),
+        # solo del financiamiento: un título como "Regular languages" no dice nada del instrumento
+        instrumento=pl.col("fuente").cast(pl.String).map_elements(instrumento, return_dtype=pl.String),
     ).pipe(dedup.clave_proyecto),
     "dictacion": lambda df: df.with_columns(
         codigo_curso=pl.col("codigo_curso").cast(pl.String).str.to_uppercase().str.replace_all(r"\s+", ""),

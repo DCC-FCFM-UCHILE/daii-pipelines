@@ -12,15 +12,17 @@ from daii.config import academicos, catalogos
 from daii.flows.pipeline import all_spiders
 from daii.gold.load import catalogo
 from daii.silver.dedup import REGLAS_FUSION
-from daii.silver.transform import INSTRUMENTO, NIVEL_FORMACION, ROL_TESIS, TIPO_PUB
+from daii.silver.transform import INSTRUMENTO, JERARQUIA, NIVEL_FORMACION, PROGRAMA, ROL_TESIS, TIPO_PUB
 
 
 @pytest.mark.parametrize(
     ("campo", "codigos"),
     [
         ("publicacion.tipo", {k for k, _ in TIPO_PUB} | {"otro"}),
-        ("proyecto.instrumento", {k for k, _ in INSTRUMENTO} | {"otro"}),
-        ("formacion.nivel", {k for k, _ in NIVEL_FORMACION} | {"otro"}),
+        ("academico.jerarquia", {k for k, _ in JERARQUIA}),
+        ("proyecto.programa", {k for k, _ in PROGRAMA} | {"otro"}),
+        ("proyecto.instrumento", {k for k, _ in INSTRUMENTO}),
+        ("titulogrado.nivel", {k for k, _ in NIVEL_FORMACION} | {"otro"}),
         ("direcciontesis.rol", {k for k, _ in ROL_TESIS} | {"otro"}),
         ("actividad.tipo", set(get_args(TipoActividad))),
         ("academico.unidad", {a["unidad"] for a in academicos() if a.get("unidad")}),

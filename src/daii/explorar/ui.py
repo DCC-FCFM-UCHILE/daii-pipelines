@@ -46,6 +46,8 @@ ACENTOS = {
     "pagina": "página",
     "publicacion": "publicación",
     "dictacion": "dictación",
+    "jerarquia": "jerarquía",
+    "periodo": "período",
     "url": "URL",
     "doi": "DOI",
     "id": "ID",
@@ -70,8 +72,8 @@ ETIQUETAS = {
     "item_b": "Ítem B",
     "texto_a": "Texto A",
     "texto_b": "Texto B",
-    "codigo_curso": "Código del curso",
-    "nombre_curso": "Curso",
+    "codigo_curso": "Código de la asignatura",
+    "nombre_curso": "Asignatura",
 }
 
 
