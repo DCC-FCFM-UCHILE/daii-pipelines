@@ -1,7 +1,8 @@
 """nombres públicos: los del Portafolio Académico y la base de ANID
 
 Escrita a mano: autogenerate ve cada renombre como borrar y crear. Renombra tablas y columnas sin tocar las filas.
-Lo que otras tablas guardan como texto (`evidencia.tabla`, `catalogo.campo`) se renueva al reconstruir gold.
+`evidencia` y `fusion` guardan esos nombres como texto: también se actualizan, para no perder el origen de cada fila.
+`catalogo` se renueva en cada publicación. `jerarquia` y el `instrumento` nuevo quedan vacíos hasta volver a publicar.
 
 Revision ID: 0006
 Revises: 0005
@@ -18,6 +19,27 @@ revision: str = "0006"
 down_revision: str | None = "0005"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
+
+
+TABLAS = {"curso": "asignatura", "dictacion": "docencia", "formacion": "titulogrado", "tesis": "memoriatesis"}
+CAMPOS = [  # (tabla nueva, campo anterior, campo nuevo). `tesis_id` no: la evidencia no lo registra
+    ("docencia", "curso_id", "asignatura_id"),
+    ("docencia", "semestre", "periodo"),
+    ("proyecto", "instrumento", "programa"),
+    ("proyecto", "fuente_texto", "financiamiento"),
+]
+
+
+def _tabla(antes: str, despues: str) -> None:
+    for t in ("evidencia", "fusion"):
+        op.execute(
+            sa.text(f"UPDATE {t} SET tabla = :despues WHERE tabla = :antes").bindparams(antes=antes, despues=despues)
+        )
+
+
+def _campo(tabla: str, antes: str, despues: str) -> None:
+    sql = "UPDATE evidencia SET campo = :despues WHERE tabla = :tabla AND campo = :antes"
+    op.execute(sa.text(sql).bindparams(tabla=tabla, antes=antes, despues=despues))
 
 
 def upgrade() -> None:
@@ -50,8 +72,21 @@ def upgrade() -> None:
     op.create_index("ix_proyecto_instrumento", "proyecto", ["instrumento"], unique=False)
     op.create_index("ix_academico_jerarquia", "academico", ["jerarquia"], unique=False)
 
+    for antes, despues in TABLAS.items():
+        _tabla(antes, despues)
+    for tabla, antes, despues in CAMPOS:
+        _campo(tabla, antes, despues)
+
 
 def downgrade() -> None:
+    # columnas que no existen en el esquema anterior
+    op.execute("DELETE FROM evidencia WHERE tabla = 'proyecto' AND campo = 'instrumento'")
+    op.execute("DELETE FROM evidencia WHERE tabla = 'academico' AND campo = 'jerarquia'")
+    for tabla, antes, despues in CAMPOS:
+        _campo(tabla, despues, antes)
+    for antes, despues in TABLAS.items():
+        _tabla(despues, antes)
+
     op.drop_index("ix_academico_jerarquia", "academico")
     op.drop_index("ix_proyecto_instrumento", "proyecto")
     op.drop_index("ix_proyecto_programa", "proyecto")

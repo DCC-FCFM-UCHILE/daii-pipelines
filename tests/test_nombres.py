@@ -166,8 +166,17 @@ def test_migracion_conserva_los_datos(tmp_path):
             "INSERT INTO tesis (id, titulo) VALUES ('t', 'T')",
             "INSERT INTO direcciontesis (tesis_id, academico_id, rol) VALUES ('t', 'ana', 'guia')",
             "INSERT INTO formacion (id, academico_id, nivel, grado) VALUES (1, 'ana', 'doctorado', 'PhD')",
+            "INSERT INTO itembronze (id, spider) VALUES ('x#1', 'orcid'), ('x#2', 'orcid')",
+            "INSERT INTO fusion (tabla, fila_id, item_a, item_b, regla) VALUES ('tesis', '[\"t\"]', 'x#1', 'x#2', 'r')",
+            "INSERT INTO evidencia (tabla, fila_id, item_id, campo) VALUES ('dictacion', '[1]', 'x#1', ''),"
+            " ('dictacion', '[1]', 'x#1', 'semestre'), ('dictacion', '[1]', 'x#1', 'curso_id'),"
+            " ('curso', '[\"CC1\"]', 'x#1', 'nombre'), ('formacion', '[1]', 'x#1', 'grado'),"
+            " ('proyecto', '[\"1\"]', 'x#1', 'instrumento'), ('proyecto', '[\"1\"]', 'x#1', 'fuente_texto')",
         ):
             con.exec_driver_sql(sql)
+    rastro = "SELECT tabla, campo FROM evidencia UNION ALL SELECT tabla, 'fusion' FROM fusion ORDER BY 1, 2"
+    with engine.connect() as con:
+        original = [tuple(r) for r in con.exec_driver_sql(rastro)]
     hasta("head")
     with engine.connect() as con:
         q = lambda sql: [tuple(r) for r in con.exec_driver_sql(sql)]  # noqa: E731
@@ -179,11 +188,29 @@ def test_migracion_conserva_los_datos(tmp_path):
         assert q("PRAGMA foreign_key_check") == []
         destinos = {r[2] for t in ("docencia", "direcciontesis") for r in q(f"PRAGMA foreign_key_list({t})")}
         assert destinos == {"asignatura", "memoriatesis", "academico"}
+        # cada fila encuentra su origen con los nombres nuevos
+        assert q(rastro) == [
+            ("asignatura", "nombre"),
+            ("docencia", ""),
+            ("docencia", "asignatura_id"),
+            ("docencia", "periodo"),
+            ("memoriatesis", "fusion"),
+            ("proyecto", "financiamiento"),
+            ("proyecto", "programa"),
+            ("titulogrado", "grado"),
+        ]
+    with engine.begin() as con:  # lo que solo existe en el esquema nuevo no vuelve al anterior
+        con.exec_driver_sql(
+            "INSERT INTO evidencia (tabla, fila_id, item_id, campo) VALUES"
+            " ('academico', '[\"ana\"]', 'x#1', 'jerarquia'),"
+            " ('proyecto', '[\"1\"]', 'x#1', 'instrumento')"
+        )
     hasta("0005", command.downgrade)
     with engine.connect() as con:
         assert [tuple(r) for r in con.exec_driver_sql("SELECT instrumento, fuente_texto FROM proyecto")] == [
             ("fondecyt", "Fondecyt")
         ]
+        assert [tuple(r) for r in con.exec_driver_sql(rastro)] == original
 
 
 def test_fusiones_reconoce_la_tabla_gold_y_el_tipo_silver():
