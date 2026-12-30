@@ -38,6 +38,66 @@ def test_spider_solo_solicita_semillas_de_fuentes_activas(tmp_path, monkeypatch)
     assert crawler.stats.get_value("daii/personas_solicitadas") == 1
 
 
+def _pedir(spider, monkeypatch, tmp_path, fuentes, **kw):
+    """Corre las solicitudes iniciales de `spider` y devuelve (personas pedidas, avisos registrados)."""
+    from daii import config
+    from daii.log import logger
+
+    monkeypatch.setattr(config, "FUENTES", tmp_path / "fuentes.yaml")
+    config.FUENTES.write_text(fuentes)
+    settings = Settings()
+    settings.setmodule("daii.bronze.settings")
+    crawler = get_crawler(spider, {"SPIDER_MIDDLEWARES": settings["SPIDER_MIDDLEWARES"]})
+    crawler.spider = crawler._create_spider(**kw)
+    middlewares = SpiderMiddlewareManager.from_crawler(crawler)
+    registros = []
+
+    async def solicitar():
+        return [request.meta["persona"] async for request in await middlewares.process_start()]
+
+    sink = logger.add(lambda m: registros.append(m.record), level="INFO")
+    try:
+        pedidas = asyncio.run(solicitar())
+    finally:
+        logger.remove(sink)
+    return pedidas, [r for r in registros if r["extra"].get("evento") in ("persona_omitida", "sin_solicitudes")]
+
+
+class _SpiderAnaBeto(AcademicSpider):
+    name = "orcid"
+
+    async def start(self):
+        for slug in ("ana", "beto"):
+            if not self.only or slug == self.only:
+                yield Request(f"https://example.org/{slug}", meta={"persona": slug})
+
+
+def test_persona_omitida_queda_en_el_log_con_sus_fuentes(tmp_path, monkeypatch):
+    pedidas, avisos = _pedir(_SpiderAnaBeto, monkeypatch, tmp_path, "ana: [openalex]\nbeto: [orcid]\n")
+    assert pedidas == ["beto"]
+    # omitir a alguien es normal: queda registrado, pero no es una advertencia
+    assert [(r["level"].name, r["extra"]["evento"], r["extra"]["persona"]) for r in avisos] == [
+        ("INFO", "persona_omitida", "ana")
+    ]
+    assert "openalex" in avisos[0]["message"]
+
+
+def test_advierte_si_ninguna_persona_se_solicita(tmp_path, monkeypatch):
+    fuentes = "ana: [openalex]\nbeto: [orcid]\n"
+    pedidas, avisos = _pedir(_SpiderAnaBeto, monkeypatch, tmp_path, fuentes, persona="ana")
+    assert pedidas == []
+    advertencias = [r for r in avisos if r["level"].name == "WARNING"]
+    assert [r["extra"]["evento"] for r in advertencias] == ["sin_solicitudes"]
+    assert "ana" in advertencias[0]["message"]
+
+
+def test_advierte_si_la_persona_no_existe(tmp_path, monkeypatch):
+    pedidas, avisos = _pedir(_SpiderAnaBeto, monkeypatch, tmp_path, "beto: [orcid]\n", persona="no-existe")
+    assert pedidas == []
+    assert [r["level"].name for r in avisos] == ["WARNING"]
+    assert "no-existe" in avisos[0]["message"] and "academicos.yaml" in avisos[0]["message"]
+
+
 def test_save_pages_corre_despues_de_descomprimir_redirigir_y_reintentar():
     s = Settings()
     s.setmodule("daii.bronze.settings")
