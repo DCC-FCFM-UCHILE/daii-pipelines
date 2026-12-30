@@ -50,6 +50,10 @@ proyecto.instrumento:
   regular: Regular
   iniciacion: Iniciación
   postdoctorado: Postdoctorado
+  doctorado: Doctorado
+  tesis_doctorado: Completar tesis de doctorado
+  cooperacion: Incentivo a la cooperación internacional
+  exploracion: Exploración
 
 titulogrado.nivel:
   doctorado: Doctorado

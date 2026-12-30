@@ -10,6 +10,7 @@ Cada fila silver lleva `item_ids` (los ítems que fusiona); publicaciones ademá
 import json
 import re
 from collections import defaultdict
+from datetime import UTC, datetime
 from pathlib import Path
 
 import polars as pl
@@ -66,6 +67,18 @@ INSTRUMENTO = [  # la herramienta del programa. Ojo: ni «U-Inicia» ni «Inicia
     ("iniciacion", r"\biniciaci[oó]n\b"),
     ("postdoctorado", r"\bpost-?doc"),
 ]
+# Código Fondecyt = tipo + año (2 cifras) + correlativo (4): 1230456 → Regular, concurso 2023. Comprobado contra la base
+# histórica de ANID. Otros fondos usan números parecidos: solo se lee si la fuente nombra Fondecyt o su instrumento.
+CODIGO_FONDECYT = r"(?<!\d)(11|13|[12347])-?(\d{2})(\d{4})(?!\d)"
+TIPO_FONDECYT = {
+    "1": "regular",
+    "2": "doctorado",
+    "3": "postdoctorado",
+    "4": "tesis_doctorado",
+    "7": "cooperacion",
+    "11": "iniciacion",
+    "13": "exploracion",
+}
 _PROF = r"\b(?:prof\.|profesor(?:a|/a)?)\s+"
 JERARQUIA = [  # exige «profesor»: un «investigador titular» o un «associate director» no son jerarquías académicas
     ("titular", _PROF + r"titular\b|\bfull professor\b"),
@@ -84,6 +97,33 @@ def classify(value: str | None, rules: list[tuple[str, str]], default: str = "ot
 def instrumento(financiamiento: str | None) -> str | None:
     """Instrumento que nombra la fuente ("Fondecyt Regular 2024" → regular). None si no lo dice: no se adivina."""
     return classify(financiamiento, INSTRUMENTO, default="") or None
+
+
+def _anio_posible(anio: int) -> int | None:
+    """Fondecyt parte en 1982 y los concursos se abren a lo más un año antes: fuera de eso, es un error de copia."""
+    return anio if 1982 <= anio <= datetime.now(UTC).year + 1 else None
+
+
+def concurso(codigo: str | None, financiamiento: str | None) -> dict[str, str | int | None]:
+    """Instrumento y año del concurso. Manda el código Fondecyt; si no hay, lo que diga el texto. No se adivina."""
+    texto = financiamiento or ""
+    nombrado = instrumento(texto)
+    if nombrado or "fondecyt" in texto.lower():
+        limpio = re.sub(r"\s", "", codigo or "")
+        if m := re.fullmatch(CODIGO_FONDECYT, limpio) if limpio else re.search(CODIGO_FONDECYT, texto):
+            siglo = 1900 if int(m[2]) >= 82 else 2000
+            if anio := _anio_posible(siglo + int(m[2])):
+                return {"instrumento": TIPO_FONDECYT[m[1]], "anio_concurso": anio}
+    anio = re.search(r"\b(?:19|20)\d{2}\b", texto) if nombrado else None
+    return {"instrumento": nombrado, "anio_concurso": _anio_posible(int(anio[0])) if anio else None}
+
+
+def concursos(df: pl.DataFrame) -> pl.DataFrame:
+    leidos = [concurso(c, f) for c, f in df.select(pl.col("codigo", "fuente").cast(pl.String)).iter_rows()]
+    return df.with_columns(
+        pl.Series("instrumento", [r["instrumento"] for r in leidos], pl.String),
+        pl.Series("anio_concurso", [r["anio_concurso"] for r in leidos], pl.Int64),
+    )
 
 
 def separar_cargo(texto: str | None) -> dict[str, str | None]:
@@ -203,14 +243,16 @@ TRANSFORMS = {
     "formacion": lambda df: df.with_columns(
         nivel=pl.col("grado").map_elements(lambda v: classify(v, NIVEL_FORMACION), return_dtype=pl.String)
     ),
-    "proyecto": lambda df: df.with_columns(
-        codigo=pl.col("codigo").cast(pl.String).str.strip_chars(),
-        programa=pl.concat_str("fuente", "titulo", separator=" ", ignore_nulls=True).map_elements(
-            lambda v: classify(v, PROGRAMA), return_dtype=pl.String
-        ),
-        # solo del financiamiento: un título como "Regular languages" no dice nada del instrumento
-        instrumento=pl.col("fuente").cast(pl.String).map_elements(instrumento, return_dtype=pl.String),
-    ).pipe(dedup.clave_proyecto),
+    "proyecto": lambda df: (
+        df.with_columns(
+            codigo=pl.col("codigo").cast(pl.String).str.strip_chars(),
+            programa=pl.concat_str("fuente", "titulo", separator=" ", ignore_nulls=True).map_elements(
+                lambda v: classify(v, PROGRAMA), return_dtype=pl.String
+            ),
+        )
+        .pipe(concursos)  # sin mirar el título: "Regular languages" no dice nada del instrumento
+        .pipe(dedup.clave_proyecto)
+    ),
     "dictacion": lambda df: df.with_columns(
         codigo_curso=pl.col("codigo_curso").cast(pl.String).str.to_uppercase().str.replace_all(r"\s+", ""),
         # Cada fuente nombra los semestres a su modo; el calendario chileno: 1er semestre = Otoño.

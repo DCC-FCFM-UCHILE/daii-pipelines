@@ -47,7 +47,7 @@ TIPOS: dict[str, tuple[str, str, str | None]] = {
     "proyecto": (
         "Proyectos",
         f"SELECT pp.academico_id, p.titulo, p.codigo, {nombre('proyecto.programa', 'p.programa')},"
-        f" {nombre('proyecto.instrumento', 'p.instrumento')}, pp.rol,"
+        f" {nombre('proyecto.instrumento', 'p.instrumento')}, p.anio_concurso, pp.rol,"
         " p.anio_inicio, p.anio_fin, p.monto, "
         + fuentes("participacionproyecto", "pp.proyecto_id", "pp.academico_id")
         + " FROM participacionproyecto pp JOIN proyecto p ON p.id = pp.proyecto_id",

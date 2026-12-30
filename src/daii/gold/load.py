@@ -339,6 +339,7 @@ def build(
                 codigo="codigo",
                 programa="programa",
                 instrumento="instrumento",
+                anio_concurso="anio_concurso",
                 financiamiento="fuente",
                 anio_inicio="anio_inicio",
                 anio_fin="anio_fin",

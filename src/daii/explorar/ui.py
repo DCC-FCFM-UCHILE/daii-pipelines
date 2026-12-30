@@ -55,6 +55,7 @@ ACENTOS = {
 }
 # nombres que no salen bien palabra por palabra
 ETIQUETAS = {
+    "anio_concurso": "Año del concurso",
     "anio_inicio": "Año de inicio",
     "anio_fin": "Año de término",
     "url_destino": "URL de destino",
