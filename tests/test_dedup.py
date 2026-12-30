@@ -281,8 +281,9 @@ def test_perfil_misma_url_con_y_sin_identificador():
 
 
 def _proyectos(*filas: dict) -> pl.DataFrame:
-    rows = [{"persona": "p", "item_id": f"s/r#{i}", "codigo": None} | f for i, f in enumerate(filas)]
-    return dedup.clave_proyecto(pl.DataFrame(rows))
+    base = {"persona": "p", "codigo": None, "anio_inicio": None, "anio_fin": None}
+    rows = [base | {"item_id": f"s/r#{i}"} | f for i, f in enumerate(filas)]
+    return dedup.clave_proyecto(pl.DataFrame(rows, infer_schema_length=None))
 
 
 def test_proyecto_codigo_canonico_sufijo_y_sin_codigo():
@@ -298,6 +299,36 @@ def test_proyecto_codigo_canonico_sufijo_y_sin_codigo():
     )  # fmt: skip
     assert out["clave"].to_list() == ["I D25I10330"] * 3 + ["PIA AFB230002"] * 2 + ["P-05-004-F", "PFB03, AFB170001", "Basal Grant FB210005"]  # fmt: skip
     assert _reglas(out) == {"codigo_canonico", "titulo_sin_codigo", "codigo_sufijo"}
+
+
+def test_proyecto_mismo_titulo_en_periodos_separados_no_se_une():
+    """Una colaboración que se repite años después es otro proyecto (visto en un sitio personal, sin códigos)."""
+    t = "Ecosistemas microbianos y ambientales"
+    out = _proyectos(
+        {"titulo": t, "anio_inicio": 2014, "anio_fin": 2017},
+        {"titulo": t, "anio_inicio": 2010, "anio_fin": 2012},
+        {"titulo": t, "anio_inicio": 2014, "anio_fin": 2018},  # se cruza con el primero: es el mismo
+    )
+    a, b, c = out["clave"].to_list()
+    assert a == c != b
+
+
+def test_proyecto_se_une_si_los_periodos_se_tocan_o_falta_alguno():
+    t = "Ecosistemas microbianos y ambientales"
+    out = _proyectos(
+        {"titulo": t, "anio_inicio": 2014, "anio_fin": 2017},
+        {"titulo": t, "anio_inicio": 2017, "anio_fin": 2019},
+        {"titulo": t, "anio_inicio": 2015},
+    )
+    assert out["clave"].to_list() == ["t:ecosistemas microbianos y ambientales"] * 3
+
+
+def test_proyecto_mismo_codigo_manda_sobre_los_periodos():
+    out = _proyectos(
+        {"titulo": "Uno", "codigo": "11161026", "anio_inicio": 2018, "anio_fin": 2019},
+        {"titulo": "Uno", "codigo": "11161026", "anio_inicio": 2016, "anio_fin": 2016},
+    )
+    assert out["clave"].to_list() == ["11161026"] * 2
 
 
 def _tesis(*filas: dict) -> pl.DataFrame:

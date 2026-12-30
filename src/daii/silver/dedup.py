@@ -593,18 +593,30 @@ def clave_proyecto(df: pl.DataFrame) -> pl.DataFrame:
 
     Mismo código canónico → mismo proyecto. Mismo título (o casi igual) → mismo proyecto si los códigos son
     compatibles o alguno falta. Códigos incompatibles nunca se unen (Basal PFB03 ≠ FB210005: períodos distintos).
+    El título tampoco basta si los períodos no se tocan: 2010–2012 y 2014–2017 son dos proyectos. El código sí basta.
     """
     df = df.with_columns(_t=pl.col("titulo").map_elements(norm_text, return_dtype=pl.String))
-    filas = df.select("codigo", "_t", "item_id").to_dicts()
+    filas = df.select("codigo", "_t", "item_id", "anio_inicio", "anio_fin").to_dicts()
     cods = [{c} if (c := codigo_canon(f["codigo"])) else set() for f in filas]
+    periodos = [
+        {(f["anio_inicio"], f["anio_fin"])} if f["anio_inicio"] is not None and f["anio_fin"] is not None else set()
+        for f in filas
+    ]
 
     def veto(ri: int, rj: int) -> bool:
         if not all(a == b or _codigos_compatibles(a, b) for a in cods[ri] for b in cods[rj]):
             return True
         cods[ri] |= cods[rj]
+        periodos[ri] |= periodos[rj]
         return False
 
     g = _Grupos([f["item_id"] for f in filas], veto, [f["_t"] for f in filas], "proyecto")
+
+    def separados(i: int, j: int) -> bool:
+        """Algún período de un grupo termina antes de que empiece uno del otro."""
+        a, b = periodos[g.raiz(i)], periodos[g.raiz(j)]
+        return any(fin_a < ini_b or fin_b < ini_a for ini_a, fin_a in a for ini_b, fin_b in b)
+
     primero: dict[str, int] = {}
     for i, f in enumerate(filas):
         if c := codigo_canon(f["codigo"]):
@@ -616,16 +628,32 @@ def clave_proyecto(df: pl.DataFrame) -> pl.DataFrame:
     for idx in por_titulo.values():
         con = [i for i in idx if filas[i]["codigo"]]
         sin = [i for i in idx if not filas[i]["codigo"]]
-        for i in sin[1:]:
-            g.unir(sin[0], i)  # mismo título sin código: misma clave "t:" de siempre
+        distintos: list[int] = []  # una fila por cada proyecto sin código con este título
+        for i in sin:
+            if (j := next((j for j in distintos if not separados(j, i)), None)) is None:
+                distintos.append(i)
+            else:
+                g.unir(j, i)  # mismo título sin código: misma clave "t:" de siempre
         for i in con[1:]:
             g.unir(con[0], i, "codigo_sufijo")  # el veto rechaza los incompatibles
-        if con and sin:
-            g.unir(con[0], sin[0], "titulo_sin_codigo")
-    _unir_difusos(g, filas, lambda i, j: True)  # el veto cuida los códigos
+        for i in distintos:
+            if (j := next((j for j in con if not separados(j, i)), None)) is not None:
+                g.unir(j, i, "titulo_sin_codigo")
+    _unir_difusos(g, filas, lambda i, j: not separados(i, j))  # el veto cuida los códigos
     grupo, aristas = g.resultado()
     clave = _clave_por_rango(
         filas, grupo, lambda i: (not filas[i]["codigo"], i), lambda f: f["codigo"] or "t:" + f["_t"]
+    )
+    # dos proyectos sin código con el mismo título: la clave lleva además el año de inicio
+    grupos_de: dict[str, set[int]] = defaultdict(set)
+    for c, r in zip(clave, grupo, strict=True):
+        grupos_de[c].add(r)
+    clave = pl.Series(
+        [
+            f"{c}|{min(periodos[r])[0]}" if c.startswith("t:") and len(grupos_de[c]) > 1 and periodos[r] else c
+            for c, r in zip(clave, grupo, strict=True)
+        ],
+        dtype=pl.String,
     )
     return _con_grupos(df, grupo, aristas).with_columns(clave=clave).drop("_t", "_grupo")
 
