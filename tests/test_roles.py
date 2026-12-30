@@ -40,7 +40,7 @@ from daii.silver.transform import rol_proyecto
         ("Investigador/a Asociado/a", "milenio", "investigador_asociado"),
         # no se adivina
         ("Researcher", "otro", "otro"),
-        ("PhD Student", "fondecyt", "otro"),
+        ("PhD Researcher", "otro", "otro"),
         ("Co-director", "corfo", "otro"),
         ("PO", "fondecyt", "otro"),
         ("  ", "fondecyt", "sin_informar"),
@@ -50,10 +50,43 @@ from daii.silver.transform import rol_proyecto
         ("Director(a) adjunto(a)", "otro", "director_alterno"),
         ("Directora suplente", "otro", "director_alterno"),
         ("Investigador Responsable Suplente", "milenio", "otro"),
+        ("Coordinador Alterno", "fondequip", "otro"),
+        # cargos de otros programas: Fondequip, redes, Milenio, FONDAP y Fondecyt de Postdoctorado
+        ("Coordinador(a) Responsable", "fondequip", "coordinador"),
+        ("foreign coordinator", "otro", "coordinador"),
+        ("Investigador/a Patrocinante", "fondecyt", "investigador_patrocinante"),
+        ("Sponsoring Researcher", "fondecyt", "investigador_patrocinante"),
+        ("Investigadora Adjunta", "milenio", "investigador_adjunto"),
+        ("Adjunct researcher", "fondecyt", "investigador_adjunto"),
+        ("Investigador(a) Joven", "milenio", "investigador_joven"),
+        ("Young Researcher", "otro", "investigador_joven"),
+        ("Postdoctoral Researcher", "otro", "postdoctorado"),
+        ("Investigador Postdoctoral", "fondap", "postdoctorado"),
+        ("Alumno tesista", "fondecyt", "tesista"),
+        ("PhD Student", "fondecyt", "tesista"),
+        ("MSc. Student", "milenio", "tesista"),
+        ("Estudiante de magíster", "pia", "tesista"),
+        # el concurso Fondecyt de Postdoctorado no dice el rol: ahí el postdoctorado es el responsable
+        ("Fondecyt Postdoctoral Fellow", "fondecyt", "otro"),
     ],
 )
 def test_rol_proyecto(texto, programa, rol):
-    assert rol_proyecto(texto, fondecyt=programa == "fondecyt") == rol
+    assert rol_proyecto(texto, {programa}) == rol
+
+
+@pytest.mark.parametrize(
+    ("programa", "inicio", "rol"),
+    [
+        ("milenio", 2009, "investigador_asociado"),  # había además «asociado clave»: no se sabe cuál es
+        ("milenio", 2010, "investigador_principal"),  # de 2010 a 2020 «asociado» era el nombre del principal
+        ("milenio", 2020, "investigador_principal"),
+        ("milenio", 2021, "investigador_asociado"),
+        ("milenio", None, "investigador_asociado"),  # sin año no se adivina
+        ("pia", 2014, "investigador_asociado"),  # en Basal, Anillos y FONDAP es otra categoría
+    ],
+)
+def test_asociado_en_milenio_depende_del_anio(programa, inicio, rol):
+    assert rol_proyecto("Investigador Asociado", {programa}, inicio) == rol
 
 
 P = {"tipo": "proyecto", "titulo": "Sensores inventados para glaciares", "codigo": "D08I1060", "fuente": "FONDEF"}
@@ -113,10 +146,10 @@ def test_dos_paginas_con_el_mismo_texto_quedan_las_dos(tmp_path, monkeypatch):
 
 
 def test_un_rol_sin_codigo_se_muestra_con_su_texto(tmp_path, monkeypatch):
-    q = _gold(tmp_path, monkeypatch, {"orcid": [P | {"rol": "PhD Student"}], "dblp": [P | {"rol": "Asesor"}]})
+    q = _gold(tmp_path, monkeypatch, {"orcid": [P | {"rol": "Researcher"}], "dblp": [P | {"rol": "Asesor"}]})
     assert q(ROLES) == [("otro",)]
     [fila] = _en_pantalla(q)
-    assert fila["rol"] == "Asesor; PhD Student"
+    assert fila["rol"] == "Asesor; Researcher"
 
 
 def test_sin_informar_solo_si_ninguna_fuente_dice_el_rol(tmp_path, monkeypatch):
@@ -133,6 +166,26 @@ def test_sin_rol_la_persona_sigue_en_el_proyecto(tmp_path, monkeypatch):
     assert q(DICHOS) == []
     [fila] = _en_pantalla(q)
     assert (fila["rol"], fila["rol_por_fuente"]) == (None, None)
+
+
+def test_primero_se_muestra_quien_esta_a_cargo(tmp_path, monkeypatch):
+    filas = [P | {"rol": rol} for rol in ("Asesor", "Coinvestigador", "Investigador principal", "Director")]
+    q = _gold(tmp_path, monkeypatch, {"orcid": filas})
+    [fila] = _en_pantalla(q)
+    assert fila["rol"] == "Director/a; Investigador/a principal; Coinvestigador/a; Asesor"
+
+
+def test_asociado_en_milenio_usa_el_inicio_que_diga_cualquier_fuente(tmp_path, monkeypatch):
+    p = P | {"codigo": None, "fuente": "Iniciativa Científica Milenio"}
+    q = _gold(
+        tmp_path,
+        monkeypatch,
+        {"orcid": [p | {"rol": "Investigador Asociado"}], "dblp": [p | {"anio_inicio": 2018}]},
+    )
+    assert q(ROLES) == [("investigador_principal",)]
+    # el código cambia respecto de la página: «Rol por fuente» lo deja a la vista
+    [fila] = _en_pantalla(q)
+    assert (fila["rol"], fila["rol_por_fuente"]) == ("Investigador/a principal", "ORCID: Investigador Asociado")
 
 
 def test_basta_que_una_fuente_diga_que_es_fondecyt(tmp_path, monkeypatch):

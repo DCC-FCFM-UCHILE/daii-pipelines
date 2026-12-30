@@ -12,7 +12,7 @@ import polars as pl
 import streamlit as st
 
 from daii.bronze.items import MODELOS
-from daii.config import BRONZE, GOLD_DB, SILVER, academicos
+from daii.config import BRONZE, GOLD_DB, SILVER, academicos, catalogos
 from daii.gold.load import run_manifest
 from daii.log import NIVELES, logs_db
 from daii.quality.checks import runs
@@ -51,14 +51,17 @@ def _dicho(texto: str) -> str:
     )
 
 
+# Primero quien está a cargo: el orden de config/catalogos.yaml. `instr` da la posición del código en esa lista.
+_ORDEN = f"instr(',{','.join(catalogos()['participacionproyecto.rol'])},', ',' || r.rol || ',')"
 # Un proyecto se muestra una vez por persona, con todos sus roles. «Otro» no dice nada: se muestra el texto original.
 ROLES_PROYECTO = _de_la_pareja(
     f"group_concat(CASE r.rol WHEN 'sin_informar' THEN NULL WHEN 'otro' THEN {_dicho('e.valor')}"
-    " ELSE COALESCE(c.nombre, r.rol) END, '; ' ORDER BY r.rol)",
+    f" ELSE COALESCE(c.nombre, r.rol) END, '; ' ORDER BY {_ORDEN})",
     "LEFT JOIN catalogo c ON c.campo = 'participacionproyecto.rol' AND c.codigo = r.rol",
 )
+# Qué escribió cada página: deja ver cuándo el código no es igual al texto («Asociado» → principal)
 _FUENTE = "COALESCE((SELECT nombre FROM catalogo WHERE campo = 'itembronze.spider' AND codigo = i.spider), i.spider)"
-ROL_POR_FUENTE = _de_la_pareja(f"group_concat({_dicho(_FUENTE + " || ': ' || e.valor")}, '; ' ORDER BY r.rol)")
+ROL_POR_FUENTE = _de_la_pareja(f"group_concat({_dicho(_FUENTE + " || ': ' || e.valor")}, '; ' ORDER BY {_ORDEN})")
 FUENTES_PROYECTO = _de_la_pareja(
     "json_group_array(DISTINCT i.spider ORDER BY i.spider)",
     "JOIN evidencia e ON e.tabla = 'participacionproyecto' AND e.campo = ''"

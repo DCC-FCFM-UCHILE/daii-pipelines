@@ -88,13 +88,19 @@ titulogrado.nivel:
   postdoctorado: Postdoctorado
   otro: Otro
 
-participacionproyecto.rol:
+participacionproyecto.rol:  # el orden importa: si alguien tiene varios roles, así se muestran
   investigador_responsable: Investigador/a responsable
+  director: Director/a
+  coordinador: Coordinador/a
+  director_alterno: Director/a alterno/a
   investigador_principal: Investigador/a principal
   coinvestigador: Coinvestigador/a
-  director: Director/a
-  director_alterno: Director/a alterno/a
   investigador_asociado: Investigador/a asociado/a
+  investigador_adjunto: Investigador/a adjunto/a
+  investigador_joven: Investigador/a joven
+  investigador_patrocinante: Investigador/a patrocinante
+  postdoctorado: Postdoctorado
+  tesista: Tesista
   otro: Otro
   sin_informar: Sin informar
 
