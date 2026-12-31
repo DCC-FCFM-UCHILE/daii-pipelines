@@ -201,6 +201,45 @@ logger.bind(evento="pagina_fallida", persona=slug, url=url).error(f"página prop
   Consultar con `uv run daii logs [--run-id X] [--spider S] [--nivel WARNING] [--desde 2026-11-01]`.
 - `logs.sqlite` es persistente: su esquema cambia solo con una migración (`make migration ESQUEMA=logs MSG="..."`).
 
+## Diseño del código
+
+Seguimos los principios SOLID, con énfasis en la responsabilidad única (S) y las interfaces pequeñas (I). Son una guía
+para que el código sea fácil de leer y cambiar, no una meta que cumplir al pie de la letra.
+
+- **Nombres.** Cada función empieza con un verbo en español y dice sobre qué actúa: `extraer_primer_anio`, no `anio`.
+  Las que responden sí o no empiezan con `es_`, `son_`, `tiene_` o `tienen_`. Se exceptúan los nombres que exige una
+  librería (`parse` y `start` en Scrapy, `upgrade` en Alembic).
+- **Documentación.** Toda función y clase, también las privadas, lleva un docstring de al menos dos líneas: la primera
+  dice qué hace y las siguientes aclaran lo que podría quedar ambiguo (qué recibe, qué devuelve, por qué existe o qué
+  hace en los casos borde). No repite los tipos de la firma. Un método que sobrescribe a otro se marca con `@override`
+  (de `typing`) y no repite el docstring de la clase abstracta; solo lo lleva si agrega algo.
+- **Tipos.** Toda función anota lo que recibe y lo que devuelve, para que calce con las que la usan. Los datos del dominio
+  viajan en su clase (`Publicacion`, `Proyecto`), no en un `dict`. Un método que sobrescribe a otro respeta los tipos
+  que promete la clase abstracta. Excepción por ahora: los spiders emiten con `self.item()`, que devuelve un `dict`.
+- **Una responsabilidad.** Una función hace una sola cosa y una clase tiene un solo motivo para cambiar. Si para
+  describirla hace falta un "y además", se divide. Una función que responde una pregunta no modifica datos.
+  Si una función pasa de unas 40 líneas, revisar si conviene dividirla: es una señal, no un límite.
+- **Interfaces pequeñas.** Ninguna clase implementa métodos que no usa. Es preferible tener varias interfaces cortas
+  que una que lo pida todo.
+- **Clases abstractas.** Se crean solo cuando hay dos o más implementaciones reales, y todas cumplen lo que la clase
+  promete: reciben y devuelven lo mismo. Quien las usa depende de la clase abstracta, no de una implementación.
+- **Código anterior a estas reglas.** Se adapta por partes, en cambios que no alteran su comportamiento.
+
+```python
+def extraer_primer_anio(texto: str | None) -> int | None:
+    """Busca el primer año (19xx o 20xx) que aparece en un texto.
+
+    Ignora los números que son parte de un código, como 1240954. Si no hay ningún año, devuelve None.
+    """
+```
+
+Ruff exige las anotaciones de tipos (reglas `ANN`) y el docstring en módulos, clases y funciones públicas (`D100` a
+`D103`), y `ty` comprueba que los tipos calcen. Ninguno revisa el docstring de las funciones privadas, su largo ni los
+nombres: eso se mira al revisar el PR. Los archivos anteriores a estas reglas están exentos en `pyproject.toml`; al
+ordenar uno, se corrige completo y se quita de esa lista. No se agregan archivos nuevos.
+
+Ponytail pide no crear abstracciones que nadie pidió. Si contradice esta sección, manda esta sección.
+
 ## Convenciones
 
 - Python 3.14 (parche exacto en `.python-version`, nunca 3.15), `uv`, `ruff` (line-length 120), `ty`. Polars, no pandas.
